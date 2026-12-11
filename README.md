@@ -11,6 +11,12 @@ Paper Trail turns printed paper into a working interface, in place. Point your p
 
 There's no chat. The answer is the paper itself, now interactive.
 
+**Live camera.** Open the camera and point it at a page:
+
+- **Hold still to scan.** No shutter needed: when the phone holds steady on a page of text for 1.5 s, it scans by itself (you can switch this off, or tap the shutter).
+- **Say what you want.** Tap the mic and say "split this 3 ways, I had the paneer" or "make it for 6". The model builds only what serves that request and presets the values from what you said. Follow-ups ("actually we're 4") build on earlier requests. No mic? Type it instead.
+- **The controls stay on the paper.** After a scan, the camera keeps running and the controls follow the page as the phone moves. If the page leaves the view, it's found again when it comes back. "Freeze" keeps the photo as a still.
+
 Built for the OpenUI **Burn The Chat** buildathon (Wildcard track).
 
 ## How it works
@@ -87,12 +93,20 @@ src/paper/prompt.ts        rules and examples for each kind of paper
 src/paper/paper.css        how the pins look (pink "stickers")
 src/paper/image.ts         frame padding
 src/paper/useScan.ts       streams /api/scan
+src/paper/usePaper.ts      one paper: scan or replay, save values, follow-up requests
+src/paper/useSpeech.ts     voice requests (Web Speech API), with timeouts
+src/paper/steady.ts        "is the phone still on a page of text?" for auto scan
+src/paper/track.ts         keeps the overlay on the paper (optical flow + homography, ORB to find it again)
 src/paper/store.ts         papers saved in IndexedDB, on the device only
-src/paper/ui/              Home, Camera, Lens (paper view), Stage, CodeView
+src/paper/ui/              Home, Camera, LiveView/LiveStage (tracked), Lens (still), Sheet, Stage, CodeView
 src/app/api/scan/route.ts  model routing, fallbacks, loop guards, rate limit
-public/samples/            sample photos and their saved results (*.oui)
+public/samples/            sample photos and their saved results (*.oui), shown when a live scan can't run
 samples-src/               HTML sources of the synthetic sample photos
 ```
+
+### Tracking
+
+`src/paper/track.ts` uses [jsfeat](https://github.com/inspirit/jsfeat) (MIT). At capture it picks up to 160 strong corners spread over the page. Every video frame it follows them with pyramidal Lucas–Kanade optical flow and fits a homography with RANSAC, so the pins get the same perspective as the paper. Points that slide along a line of text are dropped and new ones are added, so they never run out. Each estimate is checked (no flips, no extreme scale or tilt) before it's used. When the paper is lost, ORB features from the captured frame are matched against the live frame to find it again. It runs at 360 px wide, around 5–15 ms per frame.
 
 ## Privacy
 
