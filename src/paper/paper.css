@@ -1,0 +1,77 @@
+/* Paper Trail overlay pins, Riso style: fluorescent pink "stickers" with a hard ink shadow.
+   Layout and logic are in library.tsx; this file is only the look. Tokens can be set on any ancestor. */
+:root {
+  --pk-ink: #241d1f;     /* outlines, text */
+  --pk-hot: #ff4da6;     /* the one accent: rewritten numbers, active controls */
+  --pk-paper: #f3ede1;   /* sticker paper */
+  --pk-disp: var(--font-display, ui-sans-serif), sans-serif;
+  --pk-body: var(--font-body, ui-sans-serif), sans-serif;
+  --pk-mono: var(--font-mono, ui-monospace), monospace;
+}
+
+.pk-layer { position: absolute; top: 0; left: 0; width: 100cqw; height: 100cqh; z-index: 2; }
+.pk-pin { display: flex; align-items: center; font-family: var(--pk-body); color: var(--pk-ink); animation: pk-in 420ms cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes pk-in { from { opacity: 0; transform: translateY(0.8cqh) rotate(-3deg) scale(.9); } to { opacity: 1; transform: none; } }
+
+.pk-pin button { font: inherit; color: inherit; cursor: pointer; padding: 0; }
+.pk-pin button:focus-visible { outline: 3px solid var(--pk-ink); outline-offset: 2px; }
+
+/* Ink: the rewritten number, a pink sticker over the printed one */
+.pk-ink span {
+  display: inline-grid; place-items: center; min-width: 100%; min-height: 100%; padding: 0 0.25em;
+  background: var(--pk-hot); border: 1.6px solid var(--pk-ink); box-shadow: 1.8px 1.8px 0 var(--pk-ink);
+  font-family: var(--pk-disp); font-weight: 800; letter-spacing: -.03em; line-height: 1; white-space: nowrap;
+}
+
+/* Slider: a sticker label over the printed number, a chunky rail under it */
+.pk-slider { flex-direction: column; align-items: flex-start; overflow: visible; z-index: 3; }
+.pk-slider > span {
+  background: var(--pk-hot); border: 1.6px solid var(--pk-ink); box-shadow: 1.8px 1.8px 0 var(--pk-ink);
+  font-family: var(--pk-disp); font-weight: 800; letter-spacing: -.03em; line-height: 1.05; white-space: nowrap; padding: 0 0.3em;
+}
+.pk-slider input { appearance: none; -webkit-appearance: none; width: max(100%, 46cqw); height: 30px; margin-top: 0.8cqh; background: transparent; cursor: pointer; }
+.pk-slider input::-webkit-slider-runnable-track { height: 12px; background: var(--pk-paper); border: 2.5px solid var(--pk-ink); border-radius: 8px; box-shadow: 2px 2px 0 var(--pk-ink); }
+.pk-slider input::-moz-range-track { height: 8px; background: var(--pk-paper); border: 2.5px solid var(--pk-ink); border-radius: 8px; }
+.pk-slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -10px; border-radius: 50%; background: var(--pk-hot); border: 2.5px solid var(--pk-ink); box-shadow: 2px 2px 0 var(--pk-ink); }
+.pk-slider input::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--pk-hot); border: 2.5px solid var(--pk-ink); }
+.pk-slider.pk-right { align-items: flex-end; }
+.pk-slider input:focus-visible { outline: 3px solid var(--pk-ink); outline-offset: 2px; }
+
+/* Choice: chips hanging under the printed line */
+.pk-choice { overflow: visible; z-index: 3; }
+.pk-choice > div { position: absolute; top: 100%; left: 0; white-space: nowrap; display: flex; gap: 5px; align-items: center; margin-top: 0.5cqh; }
+.pk-choice-label { white-space: nowrap; font-family: var(--pk-mono); font-size: 11px; background: var(--pk-ink); color: var(--pk-paper); padding: 2px 6px; }
+.pk-choice button { min-width: 38px; min-height: 34px; padding: 0 9px; border: 2px solid var(--pk-ink); border-radius: 8px; background: var(--pk-paper); font-family: var(--pk-disp); font-weight: 800; font-size: 15px; box-shadow: 2px 2px 0 var(--pk-ink); }
+.pk-choice button[aria-checked="true"] { background: var(--pk-hot); }
+
+/* Toggle: the whole printed line is the button; "on" gets a halftone highlight */
+.pk-toggle button { position: absolute; inset: 0; border: 0; background: transparent; border-radius: 2px; }
+.pk-toggle.on button { background: radial-gradient(circle at 50% 50%, var(--pk-hot) 1.4px, transparent 2px) 0 0 / 5px 5px; mix-blend-mode: multiply; box-shadow: inset 4px 0 0 var(--pk-hot); }
+
+/* Stepper */
+.pk-stepper { gap: 3px; overflow: visible; z-index: 3; }
+.pk-stepper span { background: var(--pk-hot); border: 1.6px solid var(--pk-ink); font-family: var(--pk-disp); font-weight: 800; padding: 0 0.3em; line-height: 1.05; }
+.pk-stepper button { min-width: 30px; min-height: 30px; border: 2px solid var(--pk-ink); border-radius: 7px; background: var(--pk-paper); font-family: var(--pk-disp); font-weight: 800; box-shadow: 2px 2px 0 var(--pk-ink); line-height: 1; }
+
+/* Check: a square tick box in the left margin; the tap area is bigger than the box */
+.pk-check button { position: relative; flex: none; width: max(2.4cqh, 20px); height: max(2.4cqh, 20px); margin-left: calc(-1 * max(2.4cqh, 20px) - 5px); border: 2px solid var(--pk-ink); border-radius: 3px; background: var(--pk-paper); box-shadow: 1.5px 1.5px 0 var(--pk-ink); }
+.pk-check button::after { content: ""; position: absolute; inset: -12px; }
+.pk-check.done button { background: var(--pk-hot); }
+.pk-check.done button::before { content: ""; position: absolute; left: 30%; top: 4%; width: 30%; height: 58%; border: solid var(--pk-ink); border-width: 0 2.4px 2.4px 0; transform: rotate(42deg); }
+.pk-check.done::after { content: ""; position: absolute; left: 0; right: 0; top: 52%; border-top: 2.5px solid var(--pk-hot); mix-blend-mode: multiply; }
+
+/* Timer: an ink pill over the printed duration */
+.pk-timer button { background: var(--pk-ink); color: var(--pk-paper); border: 0; border-radius: 99px; padding: 0 0.55em; min-height: 26px; font-family: var(--pk-mono); font-weight: 500; white-space: nowrap; line-height: 1.3; font-variant-numeric: tabular-nums; box-shadow: 2px 2px 0 var(--pk-hot); }
+.pk-timer.running button { background: var(--pk-hot); color: var(--pk-ink); box-shadow: 2px 2px 0 var(--pk-ink); }
+.pk-timer.ringing button { background: var(--pk-hot); color: var(--pk-ink); animation: pk-ring 520ms ease-out infinite alternate; }
+@keyframes pk-ring { to { transform: rotate(-4deg) scale(1.08); } }
+
+/* Note: a paper sticker in the empty spot the model picked for it, slightly rotated */
+.pk-note { overflow: visible; z-index: 4; }
+.pk-note { justify-content: center; }
+.pk-note span { position: relative; transform: rotate(-2deg); white-space: nowrap; background: var(--pk-paper); border: 2px solid var(--pk-ink); box-shadow: 3px 3px 0 var(--pk-ink); font-family: var(--pk-disp); font-weight: 800; font-size: 15px; letter-spacing: -.02em; padding: 3px 9px 4px; }
+
+@media (prefers-reduced-motion: reduce) { .pk-pin, .pk-timer.ringing button { animation: none; } }
+
+/* debug: outline every box */
+.pk-show-boxes .pk-pin { outline: 2px dashed #1d7a5f; outline-offset: 1px; }

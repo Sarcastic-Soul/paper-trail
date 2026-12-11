@@ -1,0 +1,37 @@
+@import url('https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=EB+Garamond:ital,wght@0,400;0,500;0,700;1,400&family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=Lora:ital,wght@0,400;0,500;0,700;1,400&family=Caveat:wght@600&family=Playfair+Display:wght@600;700&display=swap');
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1000px; height: 1300px; overflow: hidden; background: #222; }
+.scene { position: relative; width: 1000px; height: 1300px; overflow: hidden; }
+.surface { position: absolute; inset: 0; }
+.stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.paper-wrap { position: relative; transform-style: preserve-3d; }
+.grain { position: absolute; inset: 0; pointer-events: none; opacity: .5; mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='400'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' seed='4'/><feColorMatrix values='0 0 0 0 .45  0 0 0 0 .42  0 0 0 0 .38  0 0 0 .22 0'/></filter><rect width='400' height='400' filter='url(%23n)'/></svg>"); }
+.shade { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: multiply; }
+.light { position: absolute; inset: 0; pointer-events: none; z-index: 50;
+  background:
+    radial-gradient(ellipse 70% 55% at 22% 12%, rgba(255,244,214,.30), transparent 65%),
+    radial-gradient(ellipse 80% 60% at 105% 105%, rgba(10,8,20,.34), transparent 62%),
+    radial-gradient(ellipse 120% 100% at 50% 50%, transparent 58%, rgba(0,0,0,.38) 100%); }
+.light2 { position: absolute; inset: 0; pointer-events: none; z-index: 51; mix-blend-mode: soft-light;
+  background: linear-gradient(115deg, rgba(255,255,255,.35) 0%, rgba(255,255,255,0) 40%, rgba(0,0,0,.25) 100%); }
+/* surfaces */
+.wood { background-color: #8a5a34;
+  background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1000' height='1300'><filter id='w'><feTurbulence type='fractalNoise' baseFrequency='.004 .09' numOctaves='5' seed='11'/><feColorMatrix values='0 0 0 0 .20  0 0 0 0 .10  0 0 0 0 .04  0 0 0 1.5 -.35'/></filter><rect width='1000' height='1300' filter='url(%23w)'/></svg>"),
+    repeating-linear-gradient(90deg, rgba(0,0,0,.28) 0 3px, transparent 3px 250px),
+    linear-gradient(100deg, #9a6a3e, #7d4f2c 45%, #94643a); }
+.darkwood { background-color: #3b2417;
+  background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1000' height='1300'><filter id='w'><feTurbulence type='fractalNoise' baseFrequency='.006 .12' numOctaves='5' seed='3'/><feColorMatrix values='0 0 0 0 .05  0 0 0 0 .02  0 0 0 0 .01  0 0 0 1.6 -.40'/></filter><rect width='1000' height='1300' filter='url(%23w)'/></svg>"),
+    repeating-linear-gradient(0deg, rgba(0,0,0,.45) 0 3px, transparent 3px 190px),
+    linear-gradient(80deg, #55341f, #3a2316 50%, #4b2e1c); }
+.counter { background-color: #d8d4cb;
+  background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1000' height='1300'><filter id='m'><feTurbulence type='fractalNoise' baseFrequency='.5' numOctaves='2' seed='8'/><feColorMatrix values='0 0 0 0 .35  0 0 0 0 .33  0 0 0 0 .30  0 0 0 3 -1.9'/></filter><rect width='1000' height='1300' filter='url(%23m)'/></svg>"),
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1000' height='1300'><filter id='v'><feTurbulence type='fractalNoise' baseFrequency='.004 .006' numOctaves='3' seed='5'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .48  0 0 0 0 .45  0 0 0 .5 -.1'/></filter><rect width='1000' height='1300' filter='url(%23v)'/></svg>"),
+    linear-gradient(120deg, #e4e0d7, #cdc8bd); }
+.slate { background-color: #4a4f52;
+  background-image:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1000' height='1300'><filter id='m'><feTurbulence type='fractalNoise' baseFrequency='.02 .015' numOctaves='5' seed='21'/><feColorMatrix values='0 0 0 0 .1  0 0 0 0 .12  0 0 0 0 .13  0 0 0 1.2 -.4'/></filter><rect width='1000' height='1300' filter='url(%23m)'/></svg>"),
+    linear-gradient(120deg, #5a6064, #3d4245); }

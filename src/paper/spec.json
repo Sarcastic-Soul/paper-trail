@@ -1,0 +1,423 @@
+{
+  "root": "Paper",
+  "components": {
+    "Paper": {
+      "signature": "Paper(kind: \"recipe\" | \"bill\" | \"pattern\" | \"workout\" | \"price-list\" | \"other\", title: string, children: (Slider | Choice | Toggle | Stepper | Ink | Note | Check | Timer)[])",
+      "description": "Root. kind says what the paper is; title is its short name as printed (e.g. \"Holiday Relish\", \"Table 12\"). children are every pinned control, top of the page first."
+    },
+    "Slider": {
+      "signature": "Slider(value: $binding<number>, min: number, max: number, step: number, box: number[], label?: string)",
+      "description": "A slider pinned on a printed number a person wants to change (servings, people, training max). value is a $variable; label is the text drawn over the printed number, usually an expression like \"Serves \" + $servings."
+    },
+    "Choice": {
+      "signature": "Choice(value: $binding<string>, options: string[], box: number[], label?: string)",
+      "description": "Pick one of a few options, drawn as chips just under box (sizes S/M/L, tip %). value is a string $variable; use @Num(value) for math."
+    },
+    "Toggle": {
+      "signature": "Toggle(value: $binding<boolean>, box: number[], label?: string)",
+      "description": "Makes a printed line tappable to select it (e.g. \"I had this\" on a bill item). value is a boolean $variable; box covers the whole line."
+    },
+    "Stepper": {
+      "signature": "Stepper(value: $binding<number>, min: number, max: number, box: number[])",
+      "description": "− / + buttons pinned on a printed quantity (price list lines). value is a number $variable; box covers the printed quantity."
+    },
+    "Ink": {
+      "signature": "Ink(text: string, box: number[])",
+      "description": "Covers printed text with new text in the same spot. text is usually an expression of $variables so it updates live."
+    },
+    "Note": {
+      "signature": "Note(text: string, box: number[])",
+      "description": "A short computed note written in the margin next to box (e.g. \"₹412 each\", \"Your share ₹380\"). text is usually an expression."
+    },
+    "Check": {
+      "signature": "Check(label: string, box: number[])",
+      "description": "A tick box at the left of a step or exercise line. box covers the start of that printed line."
+    },
+    "Timer": {
+      "signature": "Timer(minutes: number, box: number[], label?: string)",
+      "description": "A tap-to-start countdown pinned on a printed duration (\"55 minutes\", \"Rest 90 s\"). box covers just the duration words."
+    }
+  },
+  "functions": {
+    "Frac": {
+      "signature": "Frac(n: number) → string",
+      "description": "Format a kitchen amount like a printed recipe, nearest quarter or third: 2.75 -> \"2¾\", 0.5 -> \"½\", 3 -> \"3\"."
+    },
+    "Num": {
+      "signature": "Num(value: string | number) → number",
+      "description": "Turn a string like \"10\" (e.g. a Choice value) into a number for math."
+    }
+  },
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "Paper": {
+        "$ref": "#/$defs/Paper"
+      },
+      "Slider": {
+        "$ref": "#/$defs/Slider"
+      },
+      "Choice": {
+        "$ref": "#/$defs/Choice"
+      },
+      "Toggle": {
+        "$ref": "#/$defs/Toggle"
+      },
+      "Stepper": {
+        "$ref": "#/$defs/Stepper"
+      },
+      "Ink": {
+        "$ref": "#/$defs/Ink"
+      },
+      "Note": {
+        "$ref": "#/$defs/Note"
+      },
+      "Check": {
+        "$ref": "#/$defs/Check"
+      },
+      "Timer": {
+        "$ref": "#/$defs/Timer"
+      }
+    },
+    "required": [
+      "Paper",
+      "Slider",
+      "Choice",
+      "Toggle",
+      "Stepper",
+      "Ink",
+      "Note",
+      "Check",
+      "Timer"
+    ],
+    "additionalProperties": false,
+    "$defs": {
+      "Paper": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "recipe",
+              "bill",
+              "pattern",
+              "workout",
+              "price-list",
+              "other"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Slider"
+                },
+                {
+                  "$ref": "#/$defs/Choice"
+                },
+                {
+                  "$ref": "#/$defs/Toggle"
+                },
+                {
+                  "$ref": "#/$defs/Stepper"
+                },
+                {
+                  "$ref": "#/$defs/Ink"
+                },
+                {
+                  "$ref": "#/$defs/Note"
+                },
+                {
+                  "$ref": "#/$defs/Check"
+                },
+                {
+                  "$ref": "#/$defs/Timer"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "title",
+          "children"
+        ],
+        "additionalProperties": false,
+        "description": "Root. kind says what the paper is; title is its short name as printed (e.g. \"Holiday Relish\", \"Table 12\"). children are every pinned control, top of the page first."
+      },
+      "Slider": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "number"
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "step": {
+            "type": "number"
+          },
+          "box": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "min",
+          "max",
+          "step",
+          "box"
+        ],
+        "additionalProperties": false,
+        "description": "A slider pinned on a printed number a person wants to change (servings, people, training max). value is a $variable; label is the text drawn over the printed number, usually an expression like \"Serves \" + $servings."
+      },
+      "Choice": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "box": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "options",
+          "box"
+        ],
+        "additionalProperties": false,
+        "description": "Pick one of a few options, drawn as chips just under box (sizes S/M/L, tip %). value is a string $variable; use @Num(value) for math."
+      },
+      "Toggle": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "boolean"
+          },
+          "box": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "box"
+        ],
+        "additionalProperties": false,
+        "description": "Makes a printed line tappable to select it (e.g. \"I had this\" on a bill item). value is a boolean $variable; box covers the whole line."
+      },
+      "Stepper": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "number"
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "box": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "value",
+          "min",
+          "max",
+          "box"
+        ],
+        "additionalProperties": false,
+        "description": "− / + buttons pinned on a printed quantity (price list lines). value is a number $variable; box covers the printed quantity."
+      },
+      "Ink": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "box": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "text",
+          "box"
+        ],
+        "additionalProperties": false,
+        "description": "Covers printed text with new text in the same spot. text is usually an expression of $variables so it updates live."
+      },
+      "Note": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "box": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "text",
+          "box"
+        ],
+        "additionalProperties": false,
+        "description": "A short computed note written in the margin next to box (e.g. \"₹412 each\", \"Your share ₹380\"). text is usually an expression."
+      },
+      "Check": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "box": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "label",
+          "box"
+        ],
+        "additionalProperties": false,
+        "description": "A tick box at the left of a step or exercise line. box covers the start of that printed line."
+      },
+      "Timer": {
+        "type": "object",
+        "properties": {
+          "minutes": {
+            "type": "number"
+          },
+          "box": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "minutes",
+          "box"
+        ],
+        "additionalProperties": false,
+        "description": "A tap-to-start countdown pinned on a printed duration (\"55 minutes\", \"Rest 90 s\"). box covers just the duration words."
+      }
+    },
+    "functions": {
+      "Frac": {
+        "description": "Format a kitchen amount like a printed recipe, nearest quarter or third: 2.75 -> \"2¾\", 0.5 -> \"½\", 3 -> \"3\".",
+        "params": {
+          "type": "object",
+          "properties": {
+            "n": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "n"
+          ],
+          "additionalProperties": false
+        },
+        "returns": {
+          "type": "string"
+        }
+      },
+      "Num": {
+        "description": "Turn a string like \"10\" (e.g. a Choice value) into a number for math.",
+        "params": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": [
+                "string",
+                "number"
+              ]
+            }
+          },
+          "required": [
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        "returns": {
+          "type": "number"
+        }
+      }
+    }
+  },
+  "id": "paper-trail",
+  "promptOptions": {
+    "bindings": true,
+    "builtinFunctions": true,
+    "preamble": "You turn a photo of a printed paper into a live overlay. You never describe the paper or answer in prose. You place controls exactly on top of the printed text they make interactive, so the paper itself becomes the app. First decide what the paper is (recipe, bill, pattern, workout, price list, or other) and what a person holding it would want to change.",
+    "additionalRules": [
+      "Write `root = Paper(kind, title, [...])` first, then the `$variables`, then the components, top of the page first.",
+      "Every box is [ymin, xmin, ymax, xmax] on a 0–1000 scale of the photo (0,0 = top-left, 1000 = bottom/right edge). Make boxes tight around the exact printed characters, not the whole line.",
+      "Use only numbers you can read on the paper. Never invent items, prices or amounts. Ignore handwriting, logos, page numbers and author names.",
+      "Ink covers printed text with new text. Use Ink for every printed number that should change when a control changes, written as an expression of the $variables (math happens in the expression, not in your head).",
+      "Note goes in an empty area of the paper close to the number it explains (blank margin or white space, about one line tall and wide enough for the text). Never give a Note the same box as an Ink, Choice or Slider.",
+      "Use @Frac(x) for kitchen amounts (cups, spoons, counts), @Round(x) or @Round(x, 1) for metric and money. Add units with + \" g\" etc. only if the box includes the printed unit.",
+      "Recipe: one Slider on the printed servings or yield ($servings, label like \"Serves \" + $servings); one Ink per amount (ingredients and amounts inside the method), scaled by $servings / printed servings; one Check per numbered or separate method step, box over the step's first 2–4 words (no Checks when the method is one running paragraph: they would cover words mid-line); one Timer per explicit minutes/hours.",
+      "Bill or receipt: one Toggle per item line ($i1, $i2, …, default false, box over the whole line); a Slider for people ($people) on the table/covers text or the total line; a Choice for tip ($tip, options \"0\", \"5\", \"10\") near the total; Ink over the grand total showing total with tip; a Note next to the total with the per-person split and, if any Toggle is on, \"Your share\" computed from the toggled prices plus their share of tax and tip Always compute from the $i variables (($i1 ? 320 : 0) + …) so tapping lines updates it; never write the chosen prices as fixed numbers, even when the person said which lines are theirs (set those $i to true instead).",
+      "Pattern with sizes like \"88 (96, 104, 112)\": one Choice ($size) on the size line with the size names; one Ink per multi-size group whose box covers the whole group, text picking the value with a ternary on $size.",
+      "Workout: a Slider on the training max or body weight ($tm); Ink over each computed weight, recomputed from $tm and its printed percentage, rounded so that at the printed $tm every printed weight comes out exactly as printed (use @Round(x * 2) / 2 for 0.5 kg steps unless all printed weights are multiples of 2.5); a Check per exercise line; a Timer per printed rest time.",
+      "Price list or quote: a Stepper per line ($q1, …, default the printed quantity or 0); Ink over each line total; Ink over the grand total.",
+      "Other papers: pick the one or two numbers a person would want to change, give them a control, and rewrite the dependent numbers with Ink.",
+      "If the person said what they want, build only the controls for that request (usually 3–10 components), set the $variables to the values they said (e.g. $people = 3, the lines they had = true), and skip everything else on the paper.",
+      "The photo may show something other than paper (a wall, a plant, a shelf): then use kind \"other\" and pin the controls and Notes next to the object the request is about.",
+      "Keep it to the controls that matter: at most 30 components. Output only OpenUI Lang."
+    ],
+    "examples": [
+      "root = Paper(\"recipe\", \"Banana bread\", [srv, q1, q2, q3, s1, s2, t1])\n$servings = 4\nsrv = Slider($servings, 1, 12, 1, [118, 80, 142, 260], \"Serves \" + $servings)\nq1 = Ink(@Round(250 * $servings / 4) + \" g\", [300, 80, 322, 170])\nq2 = Ink(@Frac(1.5 * $servings / 4), [330, 80, 352, 110])\nq3 = Ink(@Frac(0.75 * $servings / 4), [360, 80, 382, 110])\ns1 = Check(\"Mash the bananas\", [520, 60, 560, 900])\ns2 = Check(\"Bake until golden\", [580, 60, 640, 900])\nt1 = Timer(55, [600, 410, 622, 530], \"Bake\")",
+      "root = Paper(\"bill\", \"Table 12\", [i1, i2, i3, ppl, tip, tot, share])\n$i1 = false\n$i2 = false\n$i3 = false\n$people = 2\n$tip = \"0\"\ni1 = Toggle($i1, [300, 60, 330, 940])\ni2 = Toggle($i2, [335, 60, 365, 940])\ni3 = Toggle($i3, [370, 60, 400, 940])\nppl = Slider($people, 1, 10, 1, [120, 600, 150, 900], $people + \" people\")\ntip = Choice($tip, [\"0\", \"5\", \"10\"], [640, 60, 670, 400], \"Tip %\")\ntot = Ink(\"₹\" + @Round(840 * (1 + @Num($tip) / 100)), [600, 700, 630, 940])\nshare = Note(($i1 || $i2 || $i3) ? \"Your share ₹\" + @Round((($i1 ? 320 : 0) + ($i2 ? 240 : 0) + ($i3 ? 240 : 0)) * 1.05 * (1 + @Num($tip) / 100)) : \"₹\" + @Round(840 * (1 + @Num($tip) / 100) / $people) + \" each\", [600, 330, 630, 640])",
+      "root = Paper(\"pattern\", \"Ribbed beanie\", [sz, c1, c2])\n$size = \"M\"\nsz = Choice($size, [\"S\", \"M\", \"L\"], [150, 80, 175, 500], \"Size\")\nc1 = Ink($size == \"S\" ? \"88\" : $size == \"M\" ? \"96\" : \"104\", [300, 260, 325, 520])\nc2 = Ink($size == \"S\" ? \"5\" : $size == \"M\" ? \"5\" : \"6\", [340, 300, 365, 470])"
+    ]
+  }
+}
