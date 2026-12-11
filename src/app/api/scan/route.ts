@@ -6,8 +6,6 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { generateSystemPrompt, type LibrarySpec } from "@openuidev/lang-core";
 import { streamText, type LanguageModel } from "ai";
 
-import { requiredEnv } from "@/lib/env";
-
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
@@ -15,8 +13,6 @@ const { promptOptions, ...library } = spec;
 // The full local prompt, not the Cloud config block: it teaches $bindings and the custom
 // @Frac/@Num functions, which the Cloud prompt doesn't carry for a custom library.
 const system = generateSystemPrompt({ library: library as LibrarySpec, promptOptions });
-
-const gateway = createOpenAI({ baseURL: "https://api.thesys.dev/v1", apiKey: requiredEnv("THESYS_API_KEY") });
 
 /** Nebius Token Factory (sponsor credits). Thinking is turned off: it made answers 5–10× slower. */
 const withoutThinking: typeof fetch = (input, init) => {
@@ -27,31 +23,58 @@ const withoutThinking: typeof fetch = (input, init) => {
   }
   return fetch(input, init);
 };
-const nebius = createOpenAI({
-  name: "nebius",
-  baseURL: process.env.NEBIUS_BASE_URL || "https://api.tokenfactory.nebius.com/v1",
-  apiKey: process.env.NEBIUS_API_KEY ?? "",
-  fetch: withoutThinking,
-});
+
+// Providers are created on first use, so a missing key gives a clear message instead of a crash.
+let gateway: ReturnType<typeof createOpenAI> | undefined;
+let nebius: ReturnType<typeof createOpenAI> | undefined;
+const viaGateway = (id: string) =>
+  (gateway ??= createOpenAI({ baseURL: "https://api.thesys.dev/v1", apiKey: process.env.THESYS_API_KEY })).chat(id);
+const viaNebius = (id: string) =>
+  (nebius ??= createOpenAI({
+    name: "nebius",
+    baseURL: process.env.NEBIUS_BASE_URL || "https://api.tokenfactory.nebius.com/v1",
+    apiKey: process.env.NEBIUS_API_KEY,
+    fetch: withoutThinking,
+  })).chat(id);
 
 /**
  * Kimi K3.1 Pro (Nebius, thinking off) is the default: first control in 2.4–3.4 s, good boxes once
  * frames are padded to 1000×1000 (it answers in pixels; see src/paper/image.ts).
- * Gemini through OpenUI Gateway placed boxes best in testing (all 7 ingredient amounts on a real
- * cookbook photo). Its default thinking took ~45 s; "minimal" took ~10 s with the same boxes.
- * Gateway refuses "none". Nebius models were faster but put boxes on the wrong scale.
+ * Gemini 4 Hydrogen through OpenUI Gateway has the most exact boxes but takes 6–10 s with "minimal"
+ * reasoning (Gateway refuses "none"); it is the "careful scan" and the fallback.
+ * Also tested and dropped (Dec 11): Qwen3.8-27B (scrambled boxes, empty answers), Nemotron 3.5
+ * Super VL (hung for minutes), GLM-5.3 Flash (30–60 s).
  */
 const MODELS = {
-  "gemini-4-hydrogen": () => gateway.chat("google/gemini-4-hydrogen-free"),
-  "gemini-4-neon": () => gateway.chat("google/gemini-4-neon-free"),
-  "kimi-k3.1-pro": () => nebius.chat("moonshotai/Kimi-K3.1-Pro"),
-  "qwen3.8-27b": () => nebius.chat("Qwen/Qwen3.8-27B"),
-  "glm-5.3-flash": () => nebius.chat("zai-org/GLM-5.3-Flash"),
-  "nemotron-3.5-super-vl": () => nebius.chat("nvidia/Nemotron-3.5-Super-VL"),
-} satisfies Record<string, () => LanguageModel>;
+  "kimi-k3.1-pro": { make: () => viaNebius("moonshotai/Kimi-K3.1-Pro"), key: "NEBIUS_API_KEY" },
+  "gemini-4-hydrogen": { make: () => viaGateway("google/gemini-4-hydrogen-free"), key: "THESYS_API_KEY" },
+  "gemini-4-neon": { make: () => viaGateway("google/gemini-4-neon-free"), key: "THESYS_API_KEY" },
+} satisfies Record<string, { make: () => LanguageModel; key: string }>;
 type ScanModel = keyof typeof MODELS;
 const FALLBACK: Partial<Record<ScanModel, ScanModel>> = { "kimi-k3.1-pro": "gemini-4-hydrogen", "gemini-4-hydrogen": "gemini-4-neon" };
-const isGateway = (m: ScanModel) => m.startsWith("gemini");
+const isGateway = (m: ScanModel) => MODELS[m].key === "THESYS_API_KEY";
+const configured = (m: ScanModel) => Boolean(process.env[MODELS[m].key]);
+
+/** The requested model, or the first configured one after it in the fallback chain. */
+function firstConfigured(m: ScanModel | undefined): ScanModel | null {
+  for (let c: ScanModel | undefined = m; c; c = FALLBACK[c]) if (configured(c)) return c;
+  return null;
+}
+
+// A small per-visitor limit so a public link can't burn through the model credits.
+// In memory, so it is per server instance: enough to stop a runaway loop, not a determined attacker.
+const WINDOW_MS = 10 * 60_000;
+const MAX_SCANS_PER_WINDOW = 40;
+const recent = new Map<string, number[]>();
+function overLimit(req: Request): boolean {
+  const ip = (req.headers.get("x-forwarded-for") ?? "local").split(",")[0].trim();
+  const now = Date.now();
+  const times = (recent.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+  times.push(now);
+  recent.set(ip, times);
+  if (recent.size > 5000) recent.clear();
+  return times.length > MAX_SCANS_PER_WINDOW;
+}
 
 /**
  * Kimi sometimes "thinks out loud" in the answer even with thinking off (~13k characters, ~20 s).
@@ -82,19 +105,25 @@ export async function POST(req: Request) {
   }
   if (image.length > MAX_IMAGE_CHARS) return new Response("image is too large", { status: 413 });
   if (!(model in MODELS)) return new Response(`model must be one of ${Object.keys(MODELS).join(", ")}`, { status: 400 });
-  if (!isGateway(model) && !process.env.NEBIUS_API_KEY) return new Response("NEBIUS_API_KEY is not set", { status: 400 });
+  const start = firstConfigured(model);
+  if (!start) {
+    return new Response("Scanning isn't set up on this server yet (no model API key). The samples still work offline.", {
+      status: 503,
+    });
+  }
+  if (overLimit(req)) return new Response("That's a lot of scans in a few minutes. Wait a little and try again.", { status: 429 });
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
-      let current: ScanModel | null = model;
+      let current: ScanModel | null = start;
       while (current) {
         const { wrote, error } = await generate(current, image, command?.trim(), req.signal, (t) =>
           controller.enqueue(encoder.encode(t)),
         );
         if (!error) break;
         // Fall back only if nothing reached the client yet; otherwise the program would be mixed.
-        const next: ScanModel | null = wrote ? null : (FALLBACK[current] ?? null);
+        const next: ScanModel | null = wrote ? null : firstConfigured(FALLBACK[current]);
         if (!next) {
           controller.enqueue(encoder.encode(`\n// ERROR: ${error}`));
           break;
@@ -120,7 +149,7 @@ async function generate(
   const stop = new AbortController();
   try {
     const result = streamText({
-      model: MODELS[model](),
+      model: MODELS[model].make(),
       system,
       temperature: 0.2,
       // Gateway refuses "none"; Nebius models get thinking turned off in the fetch wrapper instead.

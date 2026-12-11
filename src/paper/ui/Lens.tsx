@@ -124,6 +124,16 @@ export function Lens({ id }: { id: string }) {
     replay(program);
   }
 
+  // A sample whose live scan can't run (no network, no key, rate limit) falls back to its saved result,
+  // so the demo never dead-ends.
+  const triedSaved = useRef(false);
+  useEffect(() => {
+    if (scan.status !== "error" || triedSaved.current || !paperRef.current?.source.startsWith("sample:")) return;
+    triedSaved.current = true;
+    void loadSaved();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadSaved only reads refs
+  }, [scan.status]);
+
   function reset() {
     const p = paperRef.current;
     if (!p) return;
@@ -234,7 +244,7 @@ export function Lens({ id }: { id: string }) {
                   {" · "}made live in {paper.seconds.toFixed(1)} s by {MODEL_LABEL[paper.model] ?? paper.model}
                 </>
               )}
-              {paper.model === "saved" && <> · saved result</>}
+              {paper.model === "saved" && <> · saved result (the live scan couldn&apos;t run)</>}
             </>
           )}
         </p>
