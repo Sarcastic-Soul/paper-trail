@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { frameFromBlob, frameFromUrl } from "../image";
 import { SAMPLES, type Sample } from "../samples";
 import { createPaper, papers, type SavedPaper } from "../store";
+import { HeroDemo } from "./HeroDemo";
 import { ago, kindLabel } from "./summary";
 
 export function Home() {
@@ -61,6 +62,7 @@ export function Home() {
 
   return (
     <main className="pt-app pt-home">
+      <HeroDemo />
       <header className="pt-top">
         <span className="pt-logo">
           <i />
