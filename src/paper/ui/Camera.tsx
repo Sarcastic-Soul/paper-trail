@@ -1,11 +1,13 @@
 "use client";
-// Live camera. The shutter freezes the current frame and opens it as a new paper, which scans itself.
+// Live camera. The shutter (or holding still, or speaking) freezes the current frame and opens it as a
+// new paper, which scans itself.
 import { ArrowLeftIcon, ImagesIcon, MicrophoneIcon, PaperPlaneRightIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { frameFromBlob, frameFromVideo, type Frame } from "../image";
+import { DETAIL_ABOVE, HOLD_MS, SMOOTH, STILL_BELOW, SteadyMeter } from "../steady";
 import { createPaper } from "../store";
 import { useSpeech } from "../useSpeech";
 
@@ -25,6 +27,38 @@ export function Camera() {
   // Without a working recognizer (no support, mic blocked, no speech service) the request is typed instead.
   const typeOnly = speech.state === "unsupported" || speech.state === "blocked";
   const showTyping = typing || speech.state === "blocked";
+
+  // Auto-scan: hold the phone still on a page of text for HOLD_MS and it scans by itself.
+  // Paused while you talk or type, so a spoken request always goes with the scan.
+  const [auto, setAuto] = useState(true);
+  const [steady, setSteady] = useState(0);
+  const main = useRef<HTMLElement>(null);
+  const shootRef = useRef<(command?: string) => Promise<void>>(async () => {});
+  const paused = busy || listening || showTyping;
+  useEffect(() => {
+    if (cam !== "live" || !auto || paused) return;
+    const meter = new SteadyMeter();
+    let stillFor = 0;
+    let motion = 255;
+    const TICK = 150;
+    const id = setInterval(() => {
+      const v = video.current;
+      const look = v && meter.look(v);
+      if (!look) return;
+      motion = motion === 255 ? look.motion : motion + SMOOTH * (look.motion - motion);
+      main.current?.setAttribute("data-look", `${motion.toFixed(1)} ${look.detail.toFixed(1)}`);
+      stillFor = motion < STILL_BELOW && look.detail > DETAIL_ABOVE ? stillFor + TICK : 0;
+      setSteady(Math.min(1, stillFor / HOLD_MS));
+      if (stillFor >= HOLD_MS) {
+        clearInterval(id);
+        void shootRef.current();
+      }
+    }, TICK);
+    return () => {
+      clearInterval(id);
+      setSteady(0);
+    };
+  }, [cam, auto, paused]);
 
   useEffect(() => {
     let stream: MediaStream | null = null;
@@ -67,6 +101,10 @@ export function Camera() {
     await open(frameFromVideo(v), "camera", command?.trim() || undefined);
   }
 
+  useEffect(() => {
+    shootRef.current = shoot;
+  });
+
   function mic() {
     if (typeOnly) return setTyping(!typing);
     if (listening) speech.stop();
@@ -80,7 +118,7 @@ export function Camera() {
   }
 
   return (
-    <main className="pt-app pt-cam">
+    <main className="pt-app pt-cam" ref={main}>
       <div className="pt-viewport">
         <video ref={video} playsInline muted aria-label="Camera view" />
         {cam === "live" && (
@@ -91,7 +129,11 @@ export function Camera() {
               <i />
               <i />
             </div>
-            {!listening && !showTyping && <p className="pt-hint">Fill the frame with the paper, or tap the mic and ask</p>}
+            {!listening && !showTyping && (
+              <p className="pt-hint" aria-live="polite">
+                {steady > 0 ? "Hold still…" : auto ? "Point at a paper and hold still, or tap the mic and ask" : "Fill the frame with the paper"}
+              </p>
+            )}
           </>
         )}
         {(cam === "denied" || cam === "insecure") && (
@@ -109,6 +151,9 @@ export function Camera() {
           <Link href="/" className="pt-sq" aria-label="Back to home">
             <ArrowLeftIcon weight="bold" />
           </Link>
+          <button className={`pt-pill${auto ? " is-on" : ""}`} role="switch" aria-checked={auto} onClick={() => setAuto(!auto)}>
+            Auto scan <b>{auto ? "on" : "off"}</b>
+          </button>
         </div>
       </div>
       <div className="pt-cambar">
@@ -143,6 +188,7 @@ export function Camera() {
         </label>
         <button
           className="pt-shutter"
+          style={{ "--p": steady } as React.CSSProperties}
           aria-label={listening ? "Scan now with what you said" : "Scan this paper"}
           onClick={() => (listening ? speech.stop() : shoot(showTyping ? typed : undefined))}
           disabled={cam !== "live" || busy}

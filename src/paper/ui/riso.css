@@ -177,6 +177,9 @@ html:has(.pt-app), html:has(.pt-app) body { background: var(--paper); }
 @keyframes pt-listen { 0% { box-shadow: 3px 3px 0 var(--ink), 0 0 0 0 color-mix(in srgb, var(--pink) 70%, transparent); } 100% { box-shadow: 3px 3px 0 var(--ink), 0 0 0 14px transparent; } }
 
 /* ---------- camera ---------- */
+.pt-pill { align-self: center; min-height: 40px; padding: 0 14px; border: 2.5px solid var(--ink); border-radius: 99px; background: var(--paper); box-shadow: 3px 3px 0 var(--ink); font-weight: 700; font-size: 14px; }
+.pt-pill b { margin-left: 4px; padding: 1px 6px; border-radius: 4px; background: var(--paper-2); }
+.pt-pill.is-on b { background: var(--pink); }
 .pt-cam { position: fixed; inset: 0; background: var(--ink); display: grid; grid-template-rows: 1fr auto; }
 .pt-cam video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .pt-viewport { position: relative; overflow: hidden; }
@@ -201,6 +204,7 @@ html:has(.pt-app), html:has(.pt-app) body { background: var(--paper); }
   box-shadow: 4px 4px 0 var(--ink); display: grid; place-items: center; transition: transform 120ms var(--ease), box-shadow 120ms var(--ease);
 }
 .pt-shutter::after { content: ""; width: 58px; height: 58px; border-radius: 50%; border: 3px solid var(--ink); background: var(--paper); }
+.pt-shutter { background: conic-gradient(var(--ink) calc(var(--p, 0) * 360deg), var(--pink) 0); }
 .pt-shutter:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--ink); }
 .pt-shutter:disabled { opacity: .5; }
 .pt-camfail { position: absolute; inset: 0; display: grid; place-content: center; gap: 14px; padding: 32px; color: var(--paper); text-align: center; }
