@@ -18,7 +18,7 @@
 
 /* Ink: the rewritten number, a pink sticker over the printed one */
 .pk-ink span {
-  display: inline-grid; place-items: center; min-width: 100%; min-height: 100%; padding: 0 0.25em;
+  display: inline-grid; place-items: center; flex: none; min-width: 100%; min-height: 100%; padding: 0 0.25em;
   background: var(--pk-hot); border: 1.6px solid var(--pk-ink); box-shadow: 1.8px 1.8px 0 var(--pk-ink);
   font-family: var(--pk-disp); font-weight: 800; letter-spacing: -.03em; line-height: 1; white-space: nowrap;
 }

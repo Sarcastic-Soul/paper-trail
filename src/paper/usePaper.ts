@@ -5,7 +5,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { plainFrame } from "./image";
+import { frameFromUrl } from "./image";
 import { SAMPLES } from "./samples";
 import { papers, readHeader, type SavedPaper } from "./store";
 import { useScan, type ScanModel } from "./useScan";
@@ -117,7 +117,8 @@ export function usePaper(id: string) {
     const p = paperRef.current;
     const sample = SAMPLES.find((s) => `sample:${s.id}` === p?.source);
     if (!p || !sample) return;
-    const [frame, program] = await Promise.all([plainFrame(sample.image), fetch(sample.program).then((r) => r.text())]);
+    // Saved programs were made from the same padded frame a live scan uses, so their boxes line up.
+    const [frame, program] = await Promise.all([frameFromUrl(sample.image), fetch(sample.program).then((r) => r.text())]);
     const next: SavedPaper = { ...p, ...readHeader(program), frame, program, state: {}, model: "saved", updatedAt: Date.now() };
     await papers.put(next);
     keep(next);
