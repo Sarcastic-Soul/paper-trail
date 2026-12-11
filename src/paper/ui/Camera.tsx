@@ -49,6 +49,7 @@ export function Camera() {
   const [auto, setAuto] = useState(true);
   const [steady, setSteady] = useState(0);
   const main = useRef<HTMLElement>(null);
+  const needMove = useRef(false);
   const shootRef = useRef<(command?: string) => Promise<void>>(async () => {});
   const paused = busy || listening || showTyping || live !== null;
   useEffect(() => {
@@ -60,15 +61,17 @@ export function Camera() {
     const id = setInterval(() => {
       const v = video.current;
       const look = v && meter.look(v);
-      if (!look) return;
+      if (!look || look.motion === 255) return; // first sample has nothing to compare with
       motion =
         motion === 255 ? look.motion : motion + SMOOTH * (look.motion - motion);
       main.current?.setAttribute(
         "data-look",
         `${motion.toFixed(1)} ${look.detail.toFixed(1)}`,
       );
+      // After leaving a live paper, wait until the camera has moved, or it would scan the same page again.
+      if (needMove.current && motion > STILL_BELOW * 2) needMove.current = false;
       stillFor =
-        motion < STILL_BELOW && look.detail > DETAIL_ABOVE
+        !needMove.current && motion < STILL_BELOW && look.detail > DETAIL_ABOVE
           ? stillFor + TICK
           : 0;
       setSteady(Math.min(1, stillFor / HOLD_MS));
@@ -142,6 +145,7 @@ export function Camera() {
   }
 
   function closeLive() {
+    needMove.current = true;
     setLive(null);
   }
 
