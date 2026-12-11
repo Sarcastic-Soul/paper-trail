@@ -8,6 +8,8 @@ import {
   EyeIcon,
   EyeSlashIcon,
   MagnifyingGlassIcon,
+  MicrophoneIcon,
+  PaperPlaneRightIcon,
   TrashIcon,
 } from "@phosphor-icons/react";
 import { motion, useReducedMotion } from "motion/react";
@@ -19,9 +21,19 @@ import { plainFrame } from "../image";
 import { SAMPLES } from "../samples";
 import { papers, readHeader, type SavedPaper } from "../store";
 import { useScan, type ScanModel } from "../useScan";
+import { useSpeech } from "../useSpeech";
 import { CodeView } from "./CodeView";
 import { Stage } from "./Stage";
 import { kindLabel, MODEL_LABEL, summarize, totalControls } from "./summary";
+
+const THEN = " — then: ";
+
+const ASK_HINT: Record<string, string> = {
+  bill: "split it 3 ways, I had the paneer",
+  recipe: "make it for 6, I have no eggs",
+  pattern: "I'm knitting the large size",
+  workout: "my max is 90 kg now",
+};
 
 function useElapsed(running: boolean) {
   const [t, setT] = useState(0);
@@ -111,6 +123,21 @@ export function Lens({ id }: { id: string }) {
     }, 400);
   }, []);
   useEffect(() => () => void (saveTimer.current && clearTimeout(saveTimer.current)), []);
+
+  // Ask for something about this paper: the same photo is scanned again with the request.
+  const [asked, setAsked] = useState("");
+  function ask(command: string) {
+    const p = paperRef.current;
+    const c = command.trim();
+    if (!p || !c) return;
+    // Follow-ups build on what was asked before ("…I had the paneer" + "we're 4 now").
+    const next = { ...p, command: p.command ? `${p.command}${THEN}${c}` : c };
+    keep(next);
+    setAsked("");
+    void runScan(next);
+  }
+  const speech = useSpeech(ask);
+  const canSpeak = speech.state === "idle" || speech.state === "listening";
 
   async function loadSaved() {
     const p = paperRef.current;
@@ -248,7 +275,46 @@ export function Lens({ id }: { id: string }) {
             </>
           )}
         </p>
-        {paper.command && <p className="pt-said">&ldquo;{paper.command}&rdquo;</p>}
+        {paper.command && (
+          <ol className="pt-said" aria-label="What you asked">
+            {paper.command.split(THEN).map((c, i) => (
+              <li key={i}>&ldquo;{c}&rdquo;</li>
+            ))}
+          </ol>
+        )}
+
+        {!scanning && (
+          <form
+            className="pt-ask"
+            onSubmit={(e) => {
+              e.preventDefault();
+              ask(asked);
+            }}
+          >
+            <input
+              value={speech.state === "listening" ? speech.text || "Listening…" : asked}
+              onChange={(e) => setAsked(e.target.value)}
+              readOnly={speech.state === "listening"}
+              placeholder={ASK_HINT[kind] ?? "Ask for something on this paper"}
+              aria-label="Ask for something on this paper"
+              maxLength={300}
+            />
+            {canSpeak && (
+              <button
+                type="button"
+                className={`pt-sq pt-mic${speech.state === "listening" ? " is-on" : ""}`}
+                aria-label={speech.state === "listening" ? "Stop listening" : "Say it"}
+                aria-pressed={speech.state === "listening"}
+                onClick={() => (speech.state === "listening" ? speech.stop() : speech.start())}
+              >
+                <MicrophoneIcon weight="bold" />
+              </button>
+            )}
+            <button className="pt-sq" aria-label="Ask" disabled={!asked.trim()}>
+              <PaperPlaneRightIcon weight="bold" />
+            </button>
+          </form>
+        )}
 
         {scan.status === "error" && (
           <div className="pt-err" role="alert">

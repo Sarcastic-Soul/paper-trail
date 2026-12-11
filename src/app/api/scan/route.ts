@@ -165,7 +165,7 @@ async function generate(
               type: "text",
               text:
                 (command
-                  ? `The person pointing the camera said: "${command}"\nBuild only what serves that request and preset the $variables from what they said.\n`
+                  ? `The person pointing the camera said: "${command}"\nBuild only what serves that request and preset the $variables from what they said (if they said several things, later ones update earlier ones).\n`
                   : "Here is the photo.\n") + ANSWER_NOW,
             },
           ],
