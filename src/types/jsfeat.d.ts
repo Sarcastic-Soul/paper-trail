@@ -3,7 +3,7 @@ declare module "jsfeat" {
   interface Matrix {
     cols: number;
     rows: number;
-    data: Uint8Array & Float32Array & number[];
+    data: { [i: number]: number; length: number; buffer: ArrayBuffer };
   }
   interface Pyramid {
     levels: number;
@@ -15,6 +15,7 @@ declare module "jsfeat" {
     x: number;
     y: number;
     score: number;
+    angle: number;
   }
   interface Point {
     x: number;
@@ -35,6 +36,7 @@ declare module "jsfeat" {
       gaussian_blur(src: Matrix, dst: Matrix, kernel: number, sigma: number): void;
     };
     yape06: { laplacian_threshold: number; min_eigen_value_threshold: number; detect(src: Matrix, points: Keypoint[], border: number): number };
+    orb: { describe(src: Matrix, corners: Keypoint[], count: number, descriptors: Matrix): void };
     optical_flow_lk: {
       track(
         prev: Pyramid,
