@@ -217,3 +217,13 @@ html:has(.pt-app), html:has(.pt-app) body { background: var(--paper); }
   .pt-app *, .pt-app *::before, .pt-app *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition: none !important; }
   .pt-sweep::before { top: 40%; }
 }
+
+/* ---------- live (tracked) view ---------- */
+.pt-live-layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; container-type: size; z-index: 5; will-change: transform; transition: opacity 250ms; }
+.pt-live-layer[data-lost="true"] { opacity: 0.3; }
+.pt-cam.is-live { grid-template-rows: minmax(0, 1fr) auto; }
+.pt-cam.is-live .pt-viewport { min-height: 52dvh; }
+.pt-live-sheet { max-height: 38dvh; overflow-y: auto; overscroll-behavior: contain; margin: 0; padding-top: 14px; border-radius: 0; }
+.pt-live-sheet .pt-meta { margin-bottom: 10px; }
+.pt-live-sheet .pt-grab { display: none; }
+.pt-pill { display: inline-flex; align-items: center; gap: 6px; }

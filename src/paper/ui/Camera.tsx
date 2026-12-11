@@ -1,15 +1,28 @@
 "use client";
 // Live camera. The shutter (or holding still, or speaking) freezes the current frame and opens it as a
 // new paper, which scans itself.
-import { ArrowLeftIcon, ImagesIcon, MicrophoneIcon, PaperPlaneRightIcon } from "@phosphor-icons/react";
+import {
+  ArrowLeftIcon,
+  ImagesIcon,
+  MicrophoneIcon,
+  PaperPlaneRightIcon,
+} from "@phosphor-icons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { frameFromBlob, frameFromVideo, type Frame } from "../image";
-import { DETAIL_ABOVE, HOLD_MS, SMOOTH, STILL_BELOW, SteadyMeter } from "../steady";
+import {
+  DETAIL_ABOVE,
+  HOLD_MS,
+  SMOOTH,
+  STILL_BELOW,
+  SteadyMeter,
+} from "../steady";
 import { createPaper } from "../store";
+import { PaperTracker } from "../track";
 import { useSpeech } from "../useSpeech";
+import { LiveView, type LiveSession } from "./LiveView";
 
 type CamState = "starting" | "live" | "denied" | "insecure";
 
@@ -21,6 +34,9 @@ export function Camera() {
   const [busy, setBusy] = useState(false);
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
+  // After a camera scan the video keeps running and the paper's controls follow it (LiveView).
+  const [live, setLive] = useState<LiveSession | null>(null);
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   // Say what you want while pointing; when you stop talking, the frame is scanned with your words.
   const speech = useSpeech((said) => void shoot(said));
   const listening = speech.state === "listening";
@@ -34,7 +50,7 @@ export function Camera() {
   const [steady, setSteady] = useState(0);
   const main = useRef<HTMLElement>(null);
   const shootRef = useRef<(command?: string) => Promise<void>>(async () => {});
-  const paused = busy || listening || showTyping;
+  const paused = busy || listening || showTyping || live !== null;
   useEffect(() => {
     if (cam !== "live" || !auto || paused) return;
     const meter = new SteadyMeter();
@@ -45,9 +61,16 @@ export function Camera() {
       const v = video.current;
       const look = v && meter.look(v);
       if (!look) return;
-      motion = motion === 255 ? look.motion : motion + SMOOTH * (look.motion - motion);
-      main.current?.setAttribute("data-look", `${motion.toFixed(1)} ${look.detail.toFixed(1)}`);
-      stillFor = motion < STILL_BELOW && look.detail > DETAIL_ABOVE ? stillFor + TICK : 0;
+      motion =
+        motion === 255 ? look.motion : motion + SMOOTH * (look.motion - motion);
+      main.current?.setAttribute(
+        "data-look",
+        `${motion.toFixed(1)} ${look.detail.toFixed(1)}`,
+      );
+      stillFor =
+        motion < STILL_BELOW && look.detail > DETAIL_ABOVE
+          ? stillFor + TICK
+          : 0;
       setSteady(Math.min(1, stillFor / HOLD_MS));
       if (stillFor >= HOLD_MS) {
         clearInterval(id);
@@ -70,10 +93,15 @@ export function Camera() {
       }
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+          },
           audio: false,
         });
-        if (!alive || !video.current) return stream.getTracks().forEach((t) => t.stop());
+        if (!alive || !video.current)
+          return stream.getTracks().forEach((t) => t.stop());
         video.current.srcObject = stream;
         await video.current.play();
         setCam("live");
@@ -97,8 +125,24 @@ export function Camera() {
     if (!v || cam !== "live" || busy) return;
     setBusy(true);
     setFlash((f) => f + 1);
+    // Freeze for a moment so the photo and the tracker's reference are the same picture.
     v.pause();
-    await open(frameFromVideo(v), "camera", command?.trim() || undefined);
+    const frame = frameFromVideo(v);
+    const tracker = new PaperTracker();
+    const points = tracker.start(v);
+    const c = command?.trim() || undefined;
+    const id = await createPaper(frame, "camera", c ? { command: c } : {});
+    // Too few corners to follow (blank page, dark room): use the still view instead.
+    if (points < 20) return router.replace(`/p/${id}`);
+    await v.play().catch(() => {});
+    setTyped("");
+    setTyping(false);
+    setLive({ id, frame, tracker, video: v });
+    setBusy(false);
+  }
+
+  function closeLive() {
+    setLive(null);
   }
 
   useEffect(() => {
@@ -118,10 +162,10 @@ export function Camera() {
   }
 
   return (
-    <main className="pt-app pt-cam" ref={main}>
-      <div className="pt-viewport">
+    <main className={`pt-app pt-cam${live ? " is-live" : ""}`} ref={main}>
+      <div className="pt-viewport" ref={setViewport}>
         <video ref={video} playsInline muted aria-label="Camera view" />
-        {cam === "live" && (
+        {cam === "live" && !live && (
           <>
             <div className="pt-corners" aria-hidden>
               <i />
@@ -131,7 +175,11 @@ export function Camera() {
             </div>
             {!listening && !showTyping && (
               <p className="pt-hint" aria-live="polite">
-                {steady > 0 ? "Hold still…" : auto ? "Point at a paper and hold still, or tap the mic and ask" : "Fill the frame with the paper"}
+                {steady > 0
+                  ? "Hold still…"
+                  : auto
+                    ? "Point at a paper and hold still, or tap the mic and ask"
+                    : "Fill the frame with the paper"}
               </p>
             )}
           </>
@@ -147,68 +195,98 @@ export function Camera() {
           </div>
         )}
         {flash > 0 && <div key={flash} className="pt-flash" aria-hidden />}
-        <div className="pt-bar">
-          <Link href="/" className="pt-sq" aria-label="Back to home">
-            <ArrowLeftIcon weight="bold" />
-          </Link>
-          <button className={`pt-pill${auto ? " is-on" : ""}`} role="switch" aria-checked={auto} onClick={() => setAuto(!auto)}>
-            Auto scan <b>{auto ? "on" : "off"}</b>
+        {!live && (
+          <div className="pt-bar">
+            <Link href="/" className="pt-sq" aria-label="Back to home">
+              <ArrowLeftIcon weight="bold" />
+            </Link>
+            <button
+              className={`pt-pill${auto ? " is-on" : ""}`}
+              role="switch"
+              aria-checked={auto}
+              onClick={() => setAuto(!auto)}
+            >
+              Auto scan <b>{auto ? "on" : "off"}</b>
+            </button>
+          </div>
+        )}
+      </div>
+      {live && viewport && (
+        <LiveView
+          key={live.id}
+          session={live}
+          viewport={viewport}
+          onClose={closeLive}
+        />
+      )}
+      {!live && (
+        <div className="pt-cambar">
+          {(listening || speech.text) && !busy && (
+            <p className="pt-bubble" aria-live="polite">
+              {speech.text || "Listening… say what you want from this paper"}
+            </p>
+          )}
+          {showTyping && !busy && (
+            <form
+              className="pt-ask pt-ask-cam"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void shoot(typed);
+              }}
+            >
+              <input
+                autoFocus
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                placeholder="split this 3 ways, I had the paneer"
+                aria-label="What do you want from this paper?"
+              />
+              <button
+                className="pt-sq"
+                aria-label="Scan with this request"
+                disabled={cam !== "live"}
+              >
+                <PaperPlaneRightIcon weight="bold" />
+              </button>
+            </form>
+          )}
+          <label className="pt-sq" aria-label="Pick a photo instead">
+            <ImagesIcon weight="bold" />
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => pick(e.target.files?.[0])}
+            />
+          </label>
+          <button
+            className="pt-shutter"
+            style={{ "--p": steady } as React.CSSProperties}
+            aria-label={
+              listening ? "Scan now with what you said" : "Scan this paper"
+            }
+            onClick={() =>
+              listening ? speech.stop() : shoot(showTyping ? typed : undefined)
+            }
+            disabled={cam !== "live" || busy}
+          />
+          <button
+            className={`pt-sq pt-mic${listening ? " is-on" : ""}`}
+            aria-label={
+              typeOnly
+                ? "Type what you want"
+                : listening
+                  ? "Stop listening"
+                  : "Say what you want"
+            }
+            aria-pressed={listening || showTyping}
+            onClick={mic}
+            disabled={cam !== "live" || busy}
+          >
+            <MicrophoneIcon weight="bold" />
           </button>
         </div>
-      </div>
-      <div className="pt-cambar">
-        {(listening || speech.text) && !busy && (
-          <p className="pt-bubble" aria-live="polite">
-            {speech.text || "Listening… say what you want from this paper"}
-          </p>
-        )}
-        {showTyping && !busy && (
-          <form
-            className="pt-ask pt-ask-cam"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void shoot(typed);
-            }}
-          >
-            <input
-              autoFocus
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              placeholder="split this 3 ways, I had the paneer"
-              aria-label="What do you want from this paper?"
-            />
-            <button className="pt-sq" aria-label="Scan with this request" disabled={cam !== "live"}>
-              <PaperPlaneRightIcon weight="bold" />
-            </button>
-          </form>
-        )}
-        <label className="pt-sq" aria-label="Pick a photo instead">
-          <ImagesIcon weight="bold" />
-          <input type="file" accept="image/*" capture="environment" onChange={(e) => pick(e.target.files?.[0])} />
-        </label>
-        <button
-          className="pt-shutter"
-          style={{ "--p": steady } as React.CSSProperties}
-          aria-label={listening ? "Scan now with what you said" : "Scan this paper"}
-          onClick={() => (listening ? speech.stop() : shoot(showTyping ? typed : undefined))}
-          disabled={cam !== "live" || busy}
-        />
-        <button
-          className={`pt-sq pt-mic${listening ? " is-on" : ""}`}
-          aria-label={
-            typeOnly
-              ? "Type what you want"
-              : listening
-                ? "Stop listening"
-                : "Say what you want"
-          }
-          aria-pressed={listening || showTyping}
-          onClick={mic}
-          disabled={cam !== "live" || busy}
-        >
-          <MicrophoneIcon weight="bold" />
-        </button>
-      </div>
+      )}
     </main>
   );
 }
