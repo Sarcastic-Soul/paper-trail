@@ -1,7 +1,7 @@
 // Saved papers live in IndexedDB on the device (photos are too big for localStorage).
 // Nothing leaves the phone except the photo sent to /api/scan.
 import type { Frame } from "./image";
-import type { PaperKind } from "./library";
+import { normalizeKind, type PaperKind } from "./prompt";
 
 export type SavedPaper = {
   id: string;
@@ -60,8 +60,8 @@ export const newId = () => Date.now().toString(36) + Math.random().toString(36).
 /** Read kind and title from the first line, e.g. `root = Paper("bill", "Table 12", [...])`. */
 export function readHeader(program: string): { kind: SavedPaper["kind"]; title: string } {
   const m = program.match(/Paper\(\s*"([^"]*)"\s*,\s*"([^"]*)"/);
-  const kinds = ["recipe", "bill", "pattern", "workout", "price-list", "other"];
-  return { kind: m && kinds.includes(m[1]) ? (m[1] as PaperKind) : "unknown", title: m?.[2] || "Untitled paper" };
+  // Any kind the model wrote ("receipt", "price list") is mapped to a known one; "unknown" is only for no header at all.
+  return { kind: m ? normalizeKind(m[1]) : "unknown", title: m?.[2] || "Untitled paper" };
 }
 
 /** Save a new, not yet scanned paper and return its id. The paper view starts the scan. */

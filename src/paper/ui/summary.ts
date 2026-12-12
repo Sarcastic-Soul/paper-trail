@@ -1,8 +1,10 @@
+import { normalizeKind } from "../prompt";
+
 // Plain-words summary of a program for the sheet header: "Recipe · 9 numbers · 8 steps".
 const KIND_LABEL: Record<string, string> = {
-  recipe: "Recipe", bill: "Bill", pattern: "Pattern", workout: "Workout", "price-list": "Price list", other: "Paper", unknown: "Paper",
+  recipe: "Recipe", bill: "Bill", pattern: "Pattern", workout: "Workout", "price-list": "Price list", menu: "Menu", other: "Paper", unknown: "Paper",
 };
-export const kindLabel = (kind: string) => KIND_LABEL[kind] ?? "Paper";
+export const kindLabel = (kind: string) => KIND_LABEL[normalizeKind(kind)] ?? "Paper";
 
 const count = (program: string, names: string[]) =>
   names.reduce((n, name) => n + (program.match(new RegExp(`\\b${name}\\(`, "g"))?.length ?? 0), 0);

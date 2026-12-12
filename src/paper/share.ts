@@ -73,6 +73,10 @@ function rectIn(el: HTMLElement, root: HTMLElement): R | null {
   while (cur && cur !== root) {
     x += cur.offsetLeft;
     y += cur.offsetTop;
+    // Pins moved apart by the library (so they don't overlap) carry an inline `translate: 0 Npx`.
+    const [tx = "0", ty = "0"] = cur.style.translate.split(/\s+/);
+    x += parseFloat(tx) || 0;
+    y += parseFloat(ty) || 0;
     cur = cur.offsetParent as HTMLElement | null;
   }
   return cur === root ? { x, y, w: el.offsetWidth, h: el.offsetHeight } : null;
