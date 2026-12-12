@@ -4,7 +4,7 @@
 
 **Try it: https://paper-trail-openui.vercel.app** (open it on a phone, or tap a sample on the home page)
 
-Demo video: (coming soon)
+**Demo video (73 s): https://youtu.be/0kHA67SrSQY**
 
 ![A restaurant bill as a photo, and the same bill with live controls](docs/bill-before-after.png)
 
@@ -157,3 +157,7 @@ Two details that mattered:
 ## Privacy
 
 Photos are sent to the model only when you scan. Papers, and the values you set on them, are stored in your browser only.
+
+## Credits
+
+Demo video music: "Wallpaper" by Kevin MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0, http://creativecommons.org/licenses/by/4.0/
