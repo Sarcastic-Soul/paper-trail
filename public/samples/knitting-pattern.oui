@@ -1,6 +1,6 @@
 root = Paper("pattern", "Chunky Ribbed Beanie", [sz, fit, yarn, c1, c2, c3, c4, c5, c6])
 $size = "S"
-sz = Choice($size, ["S", "M", "L", "XL"], [338, 369, 351, 540])
+sz = Choice($size, ["S", "M", "L", "XL"], [375, 369, 395, 540])
 fit = Ink($size == "S" ? "44" : $size == "M" ? "48" : $size == "L" ? "52" : "56", [246, 419, 270, 515])
 yarn = Ink($size == "S" ? "4" : $size == "M" ? "5" : $size == "L" ? "5" : "6", [273, 380, 295, 448])
 c1 = Ink($size == "S" ? "88" : $size == "M" ? "96" : $size == "L" ? "104" : "112", [490, 517, 522, 671])

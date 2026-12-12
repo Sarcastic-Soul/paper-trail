@@ -74,6 +74,18 @@ function fit(b: Box, scale = 0.8): string {
   return `${(Math.max(b[2] - b[0], 8) / 10) * scale}cqh`;
 }
 
+/**
+ * Ink text size: fits the box height, but shrinks (up to a quarter) when the text would run much wider
+ * than the box (a box drawn too tall would otherwise give huge text that covers the words next to it).
+ * ~0.55em per character for the bold sticker font; cqw = 1% of the stage width.
+ */
+function fitInk(b: Box, s: string): string {
+  const h = fit(b);
+  const byWidth = ((Math.max(b[3] - b[1], 8) / 10) * 1.2 / (Math.max(s.length, 1) * 0.55)).toFixed(3);
+  // At most a quarter smaller than the height fit: translated text is often longer than the print, and must stay readable.
+  return `min(${h}, max(${byWidth}cqw, ${h} * 0.75))`;
+}
+
 /** `b` must come from normBox. */
 function Pin({ b, kind, children, label }: { b: Box; kind: string; children?: ReactNode; label?: string }) {
   return (
@@ -227,7 +239,7 @@ const Ink = defineComponent({
     if (!b) return null;
     return (
       <Pin b={b} kind="ink">
-        <span style={{ fontSize: fit(b) }}>{text(props.text)}</span>
+        <span style={{ fontSize: fitInk(b, text(props.text)) }}>{text(props.text)}</span>
       </Pin>
     );
   },
@@ -301,7 +313,7 @@ function ChoiceView({ props }: { props: z.infer<typeof choiceProps> }) {
 const Choice = defineComponent({
   name: "Choice",
   description:
-    "Pick one of a few options, drawn as chips just under box (sizes S/M/L, tip %). value is a string $variable; use @Num(value) for math.",
+    "Pick one of a few options, drawn as a row of chips centred on box, starting at its left edge (sizes S/M/L, tip %); put box in blank space, about 30 units tall. value is a string $variable; use @Num(value) for math.",
   props: choiceProps,
   component: ChoiceView,
 });
@@ -416,7 +428,9 @@ function TimerView({ props }: { props: z.infer<typeof timerProps> }) {
   const total = Math.max(1, Math.round(props.minutes * 60));
   const over = end > 0 && !running;
   const secs = running ? Math.ceil((end - now) / 1000) : total;
-  const clock = over ? (rang ? "Time's up" : "Done") : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  // Over: "0:00", the same width as the countdown so it never spills onto the print; the ringing style and the label say it's done.
+  const clock = over ? "0:00" : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  const said = over ? (rang ? "Time's up" : "Done") : clock;
   const onTap = () => {
     if (end > 0) {
       // Running or over: stop and reset.
@@ -431,7 +445,7 @@ function TimerView({ props }: { props: z.infer<typeof timerProps> }) {
   };
   return (
     <Pin b={b} kind={end === 0 ? "timer" : running ? "timer running" : rang ? "timer ringing" : "timer done"}>
-      <button style={{ fontSize: fit(b, 0.7) }} aria-label={`${props.label ?? "Timer"} ${clock}`} onClick={onTap}>
+      <button style={{ fontSize: fit(b, 0.7) }} aria-label={`${props.label ?? "Timer"} ${said}`} onClick={onTap}>
         {clock}
       </button>
     </Pin>

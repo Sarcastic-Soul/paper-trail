@@ -41,7 +41,7 @@
 
 /* Choice: chips hanging under the printed line */
 .pk-choice { overflow: visible; z-index: 3; }
-.pk-choice > div { position: absolute; top: 100%; left: 0; white-space: nowrap; display: flex; gap: 8px; align-items: center; margin-top: 0.5cqh; }
+.pk-choice > div { position: absolute; top: 50%; left: 0; transform: translateY(-50%); white-space: nowrap; display: flex; gap: 8px; align-items: center; } /* chips centred on the box: the box is where they go */
 .pk-choice-label { white-space: nowrap; font-family: var(--pk-mono); font-size: 11px; background: var(--pk-ink); color: var(--pk-paper); padding: 2px 6px; }
 .pk-choice button { position: relative; min-width: 36px; min-height: 30px; padding: 0 9px; border: 2px solid var(--pk-ink); border-radius: 8px; background: var(--pk-paper); font-family: var(--pk-disp); font-weight: 800; font-size: 15px; box-shadow: 2px 2px 0 var(--pk-ink); }
 .pk-choice button[aria-checked="true"] { background: var(--pk-hot); }
@@ -75,7 +75,6 @@
 .pk-timer.ringing button { background: var(--pk-hot); color: var(--pk-ink); font-weight: 800; animation: pk-ring 520ms ease-out 24 alternate; }
 .pk-timer.done button { background: var(--pk-paper); color: var(--pk-ink); border: 2px solid var(--pk-ink); font-weight: 800; }
 /* "Time's up" is wider than most printed durations: let the pill grow to the right instead of squeezing the words */
-.pk-timer.ringing button, .pk-timer.done button { width: max-content; }
 @keyframes pk-ring { to { transform: rotate(-4deg) scale(1.08); } }
 
 /* Tap targets: Check, Timer and Choice buttons get an invisible 44px hit area, whatever they look like. */

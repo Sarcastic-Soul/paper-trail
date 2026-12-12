@@ -1,6 +1,6 @@
 // Parse every prompt example against the generated spec; fail on any error.
 // Also checks that each example uses a known kind, that no Note or Slider box sits on another box
-// or on the chips a Choice hangs under its box (the prompt tells the model to keep them apart, so the
+// or on the chips a Choice draws on its box (the prompt tells the model to keep them apart, so the
 // examples must too), that no Timer box sits on a Check box, and that money uses @Fixed, not @Round(x, 2).
 // Run: node scripts/check-examples.mjs   (after `npm run generate:paper`)
 import { readFileSync } from "node:fs";
@@ -22,8 +22,8 @@ for (const [i, ex] of spec.promptOptions.examples.entries()) {
     const m = [...line.matchAll(/\[(\d+),\s*(\d+),\s*(\d+),\s*(\d+)\]/g)].pop();
     if (name && m) boxes.push({ id: name[1], comp: name[2], b: m.slice(1).map(Number) });
   }
-  // A Choice draws its chips below its box (about 50 units tall); a Note or Slider must stay clear of them too.
-  for (const c of [...boxes]) if (c.comp === "Choice") boxes.push({ id: `${c.id} chips`, comp: "chips", b: [c.b[2], c.b[1], c.b[2] + 55, c.b[3]] });
+  // A Choice draws its chips centred on its box (about 50 units tall, ~350 wide); a Note or Slider must stay clear of them too.
+  for (const c of [...boxes]) if (c.comp === "Choice") { const mid = (c.b[0] + c.b[2]) / 2; boxes.push({ id: `${c.id} chips`, comp: "chips", b: [mid - 27, c.b[1], mid + 27, Math.max(c.b[3], c.b[1] + 350)] }); }
   if (/@Round\([^\n]*, 2\)/.test(ex)) problems.push("money with @Round(x, 2): use @Fixed(x, 2)");
   const hit = (a, c) => Math.min(a[2], c[2]) > Math.max(a[0], c[0]) && Math.min(a[3], c[3]) > Math.max(a[1], c[1]);
   for (const a of boxes) {
