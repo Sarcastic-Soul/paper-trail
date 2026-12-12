@@ -4,8 +4,8 @@ import {
   ArrowCounterClockwiseIcon,
   CircleNotchIcon,
   CodeIcon,
+  FastForwardIcon,
   LightningIcon,
-  MagnifyingGlassIcon,
   MicrophoneIcon,
   PaperPlaneRightIcon,
   ShareNetworkIcon,
@@ -217,7 +217,7 @@ export function Sheet({ view, className = "", children }: { view: PaperView; cla
           <p>
             {nothingFound
               ? scan.error
-              : "Try again, or use the slower, exact scan."}
+              : "Try again, or use the quick scan."}
           </p>
           {!nothingFound && serverMessage && <small>{serverMessage}</small>}
         </div>
@@ -256,8 +256,8 @@ export function Sheet({ view, className = "", children }: { view: PaperView; cla
                 <ArrowCounterClockwiseIcon weight="bold" /> Reset
               </button>
             )}
-            <button className="pt-btn" onClick={() => runScan(paper, "gemini-4-hydrogen")}>
-              <MagnifyingGlassIcon weight="bold" /> Slower, exact scan
+            <button className="pt-btn" onClick={() => runScan(paper, "kimi-k3.1-pro")}>
+              <FastForwardIcon weight="bold" /> Quick scan
             </button>
             <button
               className={`pt-btn is-quiet${confirmDelete ? " is-danger" : ""}`}

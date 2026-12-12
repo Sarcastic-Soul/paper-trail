@@ -38,10 +38,11 @@ const viaNebius = (id: string) =>
   })).chat(id);
 
 /**
- * Kimi K3.1 Pro (Nebius, thinking off) is the default: first control in 2.4–3.4 s, good boxes once
- * frames are padded to 1000×1000 (it answers in pixels; see src/paper/image.ts).
- * Gemini 4 Hydrogen through OpenUI Gateway has the most exact boxes but takes 6–10 s with "minimal"
- * reasoning (Gateway refuses "none"); it is the "careful scan" and the fallback.
+ * Gemini 4 Hydrogen through OpenUI Gateway is the default: the most exact boxes, 6–12 s with "minimal"
+ * reasoning (Gateway refuses "none"). It is a free model with a daily allowance (about 100 calls per org).
+ * Kimi K3.1 Pro (Nebius, thinking off) is the "quick scan" and the fallback: about 5 s, good boxes once
+ * frames are padded to 1000×1000 (it answers in pixels; see src/paper/image.ts), but more slips
+ * (Dec 12 test, 6 samples × 3 runs each: extra or misplaced controls on 4 of 6 papers).
  * Also tested and dropped (Dec 11): Qwen3.8-27B (scrambled boxes, empty answers), Nemotron 3.5
  * Super VL (hung for minutes), GLM-5.3 Flash (30–60 s).
  */
@@ -51,14 +52,19 @@ const MODELS = {
   "gemini-4-neon": { make: () => viaGateway("google/gemini-4-neon-free"), key: "THESYS_API_KEY" },
 } satisfies Record<string, { make: () => LanguageModel; key: string }>;
 type ScanModel = keyof typeof MODELS;
-const FALLBACK: Partial<Record<ScanModel, ScanModel>> = { "kimi-k3.1-pro": "gemini-4-hydrogen", "gemini-4-hydrogen": "gemini-4-neon" };
+// Each model falls back to the other provider: when the Gateway's free allowance runs out it refuses at
+// once, and Kimi takes over. (Neon shares that allowance, so it is never a fallback.)
+const FALLBACK: Record<ScanModel, ScanModel[]> = {
+  "gemini-4-hydrogen": ["kimi-k3.1-pro"],
+  "gemini-4-neon": ["kimi-k3.1-pro"],
+  "kimi-k3.1-pro": ["gemini-4-hydrogen"],
+};
 const isGateway = (m: ScanModel) => MODELS[m].key === "THESYS_API_KEY";
 const configured = (m: ScanModel) => Boolean(process.env[MODELS[m].key]);
 
-/** The requested model, or the first configured one after it in the fallback chain. */
-function firstConfigured(m: ScanModel | undefined): ScanModel | null {
-  for (let c: ScanModel | undefined = m; c; c = FALLBACK[c]) if (configured(c)) return c;
-  return null;
+/** The first configured model that hasn't been tried yet: the requested one, then its fallbacks. */
+function firstConfigured(m: ScanModel, tried: ReadonlySet<ScanModel> = new Set()): ScanModel | null {
+  return [m, ...FALLBACK[m]].find((c) => !tried.has(c) && configured(c)) ?? null;
 }
 
 // A small per-visitor limit so a public link can't burn through the model credits.
@@ -126,7 +132,7 @@ const MAX_OUTPUT_TOKENS = 4000;
 const MAX_IMAGE_CHARS = 4_000_000; // ~3 MB of JPEG as base64; the client sends ≤1280 px
 
 // Time limits (ms). All models together stay under maxDuration, so a fallback still has room to run.
-const FIRST_OUTPUT_MS = { nebius: 12_000, gateway: 25_000 }; // no text yet by then: give up on this model
+const FIRST_OUTPUT_MS = { nebius: 12_000, gateway: 18_000 }; // no text yet by then: give up on this model
 // Longest one model may run in total. Generous: a long paper takes a while to write, and once a model has
 // written something there's no fallback anyway. A model that stalls is caught by FIRST_OUTPUT_MS instead.
 const MODEL_CAP_MS = { nebius: 45_000, gateway: 50_000 };
@@ -190,12 +196,16 @@ export async function POST(req: Request) {
         }
       };
       let current: ScanModel | null = start;
+      const tried = new Set<ScanModel>();
       while (current) {
+        tried.add(current);
+        // Tells the app which model is answering (it changes on a fallback); the app strips this line.
+        send(`// MODEL: ${current}\n`);
         const { wrote, error } = await generate(current, image, command || undefined, signal, send, started + TOTAL_MS);
         if (signal.aborted) break;
         if (!error) break;
         // Fall back only if nothing reached the client yet; otherwise the program would be mixed.
-        let next: ScanModel | null = wrote ? null : firstConfigured(FALLBACK[current]);
+        let next: ScanModel | null = wrote ? null : firstConfigured(current, tried);
         if (next && started + TOTAL_MS - Date.now() < MIN_FALLBACK_MS) next = null;
         if (!next) {
           send(`\n// ERROR: ${error}`);
@@ -353,7 +363,7 @@ function gatewayRefusal(value: unknown, depth = 0): string | null {
  * Never returns provider response bodies, URLs with keys, request data or stack traces.
  */
 function describe(model: ScanModel, error: unknown): string {
-  const tryAgain = isGateway(model) ? "Try again in a moment." : "Try again, or use the slower, more exact scan.";
+  const tryAgain = isGateway(model) ? "Try again, or use the quick scan." : "Try again in a moment.";
   if (error === TIMED_OUT) {
     console.warn(`[scan] ${model}: timed out`);
     return `The scanner didn't answer in time. ${tryAgain}`;

@@ -57,19 +57,20 @@ export function usePaper(id: string) {
   }, []);
 
   const runScan = useCallback(
-    async (p: SavedPaper, model: ScanModel = "kimi-k3.1-pro") => {
+    async (p: SavedPaper, model: ScanModel = "gemini-4-hydrogen") => {
       triedSaved.current = false;
       setFellBack(false);
       setRun((r) => ({ key: r.key + 1, initial: {} }));
       const t0 = performance.now();
-      const program = await startScan(p.frame.url, { model, command: p.command });
-      if (!program) return;
+      const result = await startScan(p.frame.url, { model, command: p.command });
+      if (!result) return;
+      const { program } = result;
       const next: SavedPaper = {
         ...p,
         ...readHeader(program),
         program,
         state: {},
-        model,
+        model: result.model ?? model,
         seconds: (performance.now() - t0) / 1000,
         updatedAt: Date.now(),
       };

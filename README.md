@@ -69,13 +69,15 @@ camera frame ──► padded to 1000×1000 ──► /api/scan ──► vision
 
 | | Used for | First control on screen |
 |---|---|---|
-| **Kimi K3.1 Pro** on [Nebius Token Factory](https://tokenfactory.nebius.com) | every scan by default | 2.4–3.4 s |
-| **Gemini 4 Hydrogen** via [OpenUI Gateway](https://www.openui.com) | "Slower, exact scan", and fallback when Kimi fails | 6–10 s |
+| **Gemini 4 Hydrogen** via [OpenUI Gateway](https://www.openui.com) | every scan by default | whole scan 6–12 s (typical 8.4 s) |
+| **Kimi K3.1 Pro** on [Nebius Token Factory](https://tokenfactory.nebius.com) | "Quick scan", and fallback when Gemini fails or its free daily allowance runs out | whole scan 3–15 s (typical 4.8 s) |
+
+Why Gemini first: on Dec 12 each of the 6 samples was scanned 3 times with each model. Gemini was cleaner on 4 of 6 papers and tied on the other 2. Kimi was faster but repeated the same slips on every run (a timer on an oven temperature, a note covering a tip button, an oversized label over printed text).
 
 Two details that mattered:
-- Kimi sometimes "thinks out loud" in its answer even with thinking off. Asking it to start with `root = Paper(` fixed this in testing. If it still happens, the server spots it on the first line and switches to Gemini.
+- Kimi sometimes "thinks out loud" in its answer even with thinking off. Asking it to start with `root = Paper(` fixed this in testing. If it still happens, the server spots it on the first line and switches to the other model.
 - The server also stops a model that starts writing the program a second time.
-- A model with no output after 12 s (Kimi) or 25 s (Gemini), or an empty answer, hands over to the next one. People see short plain errors; details stay in the server log.
+- A model with no output after 12 s (Kimi) or 18 s (Gemini), or an empty answer, hands over to the next one. People see short plain errors; details stay in the server log.
 
 ## Run it
 
@@ -88,8 +90,8 @@ npm run dev:https         # for the live camera on a phone (camera needs https)
 
 | Variable | What for |
 |---|---|
-| `NEBIUS_API_KEY` | Kimi K3.1 Pro, the default scanner |
-| `THESYS_API_KEY` | OpenUI Gateway (Gemini). Create one with `npx @openuidev/cli@latest generate-api-key` |
+| `NEBIUS_API_KEY` | Kimi K3.1 Pro, the quick scan and the fallback |
+| `THESYS_API_KEY` | OpenUI Gateway (Gemini, the default scanner). Create one with `npx @openuidev/cli@latest generate-api-key` |
 | `SCAN_DISABLED` | optional, `1` pauses live scans (samples still work) |
 | `SCAN_RATE_LIMIT`, `SCAN_RATE_WINDOW_S` | optional, per-instance scan limit (default 40 per 600 s). The deployed app also has a Vercel Firewall rate limit on `/api/scan` |
 

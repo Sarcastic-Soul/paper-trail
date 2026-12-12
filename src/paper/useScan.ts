@@ -2,9 +2,14 @@
 // Streams /api/scan for one photo. Exposes the growing program plus timings for the UI.
 import { useCallback, useEffect, useRef, useState } from "react";
 
+/** The server's "which model is answering" line; the last one wins (it changes on a fallback). */
+const MODEL_LINE = /^\/\/ MODEL: ([\w.-]+)\n?/gm;
+const withoutModelLines = (text: string) => text.replace(MODEL_LINE, "");
+const answeringModel = (text: string) => [...text.matchAll(MODEL_LINE)].at(-1)?.[1];
+
 const COMPONENT = /\b(Ink|Slider|Choice|Toggle|Stepper|Note|Check|Timer)\(/g;
 
-/** Kimi: first control in ~3 s, used for live scans. Gemini: ~8 s, the most exact boxes ("slower, exact scan"). */
+/** Gemini: ~8 s, the most exact boxes, used for every scan. Kimi: ~5 s, more slips ("quick scan"). */
 export type ScanModel = "kimi-k3.1-pro" | "gemini-4-hydrogen";
 
 export type ScanStatus = "idle" | "scanning" | "done" | "error" | "cancelled";
@@ -29,8 +34,11 @@ export function useScan() {
     setStatus((s) => (s === "scanning" ? "cancelled" : s));
   }, []);
 
-  /** Resolves with the final program (without any error line), or null if cancelled/failed. */
-  const scan = useCallback(async (imageUrl: string, opts: { model?: ScanModel; command?: string } = {}): Promise<string | null> => {
+  /**
+   * Resolves with the final program (without any error line) and the model that actually answered
+   * (after a fallback it differs from the one asked for), or null if cancelled/failed.
+   */
+  const scan = useCallback(async (imageUrl: string, opts: { model?: ScanModel; command?: string } = {}): Promise<{ program: string; model?: string } | null> => {
     abort.current?.abort();
     const ctrl = new AbortController();
     abort.current = ctrl;
@@ -61,7 +69,7 @@ export function useScan() {
           setTimes({ first });
         }
         COMPONENT.lastIndex = 0;
-        setProgram(text);
+        setProgram(withoutModelLines(text));
       }
     } catch (e) {
       if ((e as Error).name === "AbortError") return null;
@@ -69,7 +77,7 @@ export function useScan() {
     }
     if (ctrl.signal.aborted) return null;
     const errorAt = text.indexOf("// ERROR:");
-    const clean = errorAt >= 0 ? text.slice(0, errorAt).trimEnd() : text;
+    const clean = withoutModelLines(errorAt >= 0 ? text.slice(0, errorAt).trimEnd() : text);
     setProgram(clean);
     setTimes({ first, done: (performance.now() - t0) / 1000 });
     const found = (clean.match(COMPONENT) ?? []).length;
@@ -89,7 +97,7 @@ export function useScan() {
       return null;
     }
     setStatus("done");
-    return clean;
+    return { program: clean, model: answeringModel(text) ?? opts.model };
   }, []);
 
   /** Show a saved program without calling the model. */
