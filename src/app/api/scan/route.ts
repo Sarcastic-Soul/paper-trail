@@ -62,18 +62,53 @@ function firstConfigured(m: ScanModel | undefined): ScanModel | null {
 }
 
 // A small per-visitor limit so a public link can't burn through the model credits.
-// In memory, so it is per server instance: enough to stop a runaway loop, not a determined attacker.
-const WINDOW_MS = 10 * 60_000;
-const MAX_SCANS_PER_WINDOW = 40;
+// In memory, so it is per server instance (each Vercel instance counts on its own): it only stops a
+// runaway loop. The real limit is the Vercel Firewall rate-limit rule on /api/scan.
+// Limit and window can be changed with SCAN_RATE_LIMIT (scans) and SCAN_RATE_WINDOW_S (seconds).
+const positiveInt = (value: string | undefined, fallback: number) => {
+  const n = Number.parseInt(value ?? "", 10);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
 const recent = new Map<string, number[]>();
 function overLimit(req: Request): boolean {
+  const windowMs = positiveInt(process.env.SCAN_RATE_WINDOW_S, 10 * 60) * 1000;
+  const max = positiveInt(process.env.SCAN_RATE_LIMIT, 40);
   const ip = (req.headers.get("x-forwarded-for") ?? "local").split(",")[0].trim();
   const now = Date.now();
-  const times = (recent.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
+  const times = (recent.get(ip) ?? []).filter((t) => now - t < windowMs);
   times.push(now);
   recent.set(ip, times);
   if (recent.size > 5000) recent.clear();
-  return times.length > MAX_SCANS_PER_WINDOW;
+  return times.length > max;
+}
+
+/** A page that isn't ours (another site calling the API from a browser) has a different Origin host. */
+function foreignOrigin(req: Request): boolean {
+  const origin = req.headers.get("origin");
+  if (origin === null) return false; // curl and server-to-server calls send none; the rate limit still applies
+  let host: string;
+  try {
+    host = new URL(origin).host.toLowerCase();
+  } catch {
+    return true; // "null" and other junk
+  }
+  const ours = [req.headers.get("host"), req.headers.get("x-forwarded-host")?.split(",")[0]];
+  return !ours.some((h) => h?.trim().toLowerCase() === host);
+}
+
+const MAX_COMMAND_CHARS = 500;
+const ABSURD_COMMAND_CHARS = 5000;
+/** The client joins every follow-up into one string, so keep the most recent part, cut at a word. */
+function recentPart(command: string): string {
+  const text = command.trim();
+  if (text.length <= MAX_COMMAND_CHARS) return text;
+  const cut = text.length - MAX_COMMAND_CHARS;
+  let tail = text.slice(cut);
+  if (!/\s/.test(text[cut - 1])) {
+    const space = tail.search(/\s/);
+    if (space > 0) tail = tail.slice(space);
+  }
+  return tail.trim();
 }
 
 /**
@@ -90,22 +125,47 @@ const MAX_STATEMENTS = 90;
 const MAX_OUTPUT_TOKENS = 4000;
 const MAX_IMAGE_CHARS = 4_000_000; // ~3 MB of JPEG as base64; the client sends ≤1280 px
 
+// Time limits (ms). All models together stay under maxDuration, so a fallback still has room to run.
+const FIRST_OUTPUT_MS = { nebius: 12_000, gateway: 25_000 }; // no text yet by then: give up on this model
+// Longest one model may run in total. Generous: a long paper takes a while to write, and once a model has
+// written something there's no fallback anyway. A model that stalls is caught by FIRST_OUTPUT_MS instead.
+const MODEL_CAP_MS = { nebius: 45_000, gateway: 50_000 };
+const TOTAL_MS = 55_000; // a little under maxDuration (60 s)
+const MIN_FALLBACK_MS = 6_000; // less time than this left: don't start another model
+
 export async function POST(req: Request) {
-  const { image, model = "kimi-k3.1-pro", command } = (await req.json().catch(() => ({}))) as {
-    image?: string;
-    model?: ScanModel;
-    /** What the person said while pointing the camera, e.g. "split this 3 ways". Optional. */
-    command?: string;
-  };
-  if (command !== undefined && (typeof command !== "string" || command.length > 500)) {
-    return new Response("command must be a string of at most 500 characters", { status: 400 });
+  const started = Date.now();
+  // Kill switch: set SCAN_DISABLED=1 to stop live scans (and the model spend) without a deploy of code.
+  if (/^(1|true)$/i.test(process.env.SCAN_DISABLED ?? "")) {
+    return new Response("Live scans are paused right now. The samples still work.", { status: 503 });
   }
+  if (foreignOrigin(req)) return new Response("This request came from another site.", { status: 403 });
+
+  const body: unknown = await req.json().catch(() => null);
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return new Response("The request body must be a JSON object with an image.", { status: 400 });
+  }
+  const { image, model = "kimi-k3.1-pro", command: rawCommand } = body as {
+    image?: unknown;
+    model?: unknown;
+    /** What the person said while pointing the camera, e.g. "split this 3 ways". Optional. */
+    command?: unknown;
+  };
+  if (rawCommand != null && typeof rawCommand !== "string") {
+    return new Response("command must be a string", { status: 400 });
+  }
+  if (typeof rawCommand === "string" && rawCommand.length > ABSURD_COMMAND_CHARS) {
+    return new Response("command is too long", { status: 400 });
+  }
+  const command = typeof rawCommand === "string" ? recentPart(rawCommand) : undefined;
   if (typeof image !== "string" || !/^data:image\/(jpeg|png|webp);base64,/.test(image)) {
     return new Response("image must be a JPEG, PNG or WebP data URL", { status: 400 });
   }
   if (image.length > MAX_IMAGE_CHARS) return new Response("image is too large", { status: 413 });
-  if (!(model in MODELS)) return new Response(`model must be one of ${Object.keys(MODELS).join(", ")}`, { status: 400 });
-  const start = firstConfigured(model);
+  if (typeof model !== "string" || !Object.hasOwn(MODELS, model)) {
+    return new Response(`model must be one of ${Object.keys(MODELS).join(", ")}`, { status: 400 });
+  }
+  const start = firstConfigured(model as ScanModel);
   if (!start) {
     return new Response("Scanning isn't set up on this server yet (no model API key). The samples still work offline.", {
       status: 503,
@@ -114,24 +174,46 @@ export async function POST(req: Request) {
   if (overLimit(req)) return new Response("That's a lot of scans in a few minutes. Wait a little and try again.", { status: 429 });
 
   const encoder = new TextEncoder();
+  // The reader going away (cancel) also stops the model call.
+  const gone = new AbortController();
+  const signal = AbortSignal.any([req.signal, gone.signal]);
+  let closed = false;
   const stream = new ReadableStream({
     async start(controller) {
+      // After a client abort enqueue/close throw, so every write goes through here.
+      const send = (text: string) => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(text));
+        } catch {
+          closed = true;
+        }
+      };
       let current: ScanModel | null = start;
       while (current) {
-        const { wrote, error } = await generate(current, image, command?.trim(), req.signal, (t) =>
-          controller.enqueue(encoder.encode(t)),
-        );
+        const { wrote, error } = await generate(current, image, command || undefined, signal, send, started + TOTAL_MS);
+        if (signal.aborted) break;
         if (!error) break;
         // Fall back only if nothing reached the client yet; otherwise the program would be mixed.
-        const next: ScanModel | null = wrote ? null : firstConfigured(FALLBACK[current]);
+        let next: ScanModel | null = wrote ? null : firstConfigured(FALLBACK[current]);
+        if (next && started + TOTAL_MS - Date.now() < MIN_FALLBACK_MS) next = null;
         if (!next) {
-          controller.enqueue(encoder.encode(`\n// ERROR: ${error}`));
+          send(`\n// ERROR: ${error}`);
           break;
         }
-        console.warn(`[scan] ${current} failed (${error}); trying ${next}`);
+        console.warn(`[scan] ${current} failed; trying ${next}`);
         current = next;
       }
-      controller.close();
+      if (!closed) {
+        closed = true;
+        try {
+          controller.close();
+        } catch {}
+      }
+    },
+    cancel() {
+      closed = true;
+      gone.abort();
     },
   });
   return new Response(stream, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
@@ -143,10 +225,24 @@ async function generate(
   command: string | undefined,
   signal: AbortSignal,
   write: (text: string) => void,
+  deadline: number,
 ): Promise<{ wrote: boolean; error?: string }> {
   let wrote = false;
   // Stops the model when it starts over or runs on (Kimi sometimes rewrites the whole program).
   const stop = new AbortController();
+  // Stops the model when it is too slow.
+  const late = new AbortController();
+  let timedOut = false;
+  const timer = (ms: number) =>
+    setTimeout(() => {
+      timedOut = true;
+      late.abort();
+    }, Math.max(ms, 0));
+  const kind = isGateway(model) ? "gateway" : "nebius";
+  const left = deadline - Date.now();
+  const capTimer = timer(Math.min(MODEL_CAP_MS[kind], left));
+  const firstTimer = timer(Math.min(FIRST_OUTPUT_MS[kind], left));
+  const failed = (error: unknown) => ({ wrote, error: describe(model, error) });
   try {
     const result = streamText({
       model: MODELS[model].make(),
@@ -155,7 +251,9 @@ async function generate(
       // Gateway refuses "none"; Nebius models get thinking turned off in the fetch wrapper instead.
       ...(isGateway(model) ? { reasoning: "minimal" as const } : {}),
       maxOutputTokens: MAX_OUTPUT_TOKENS,
-      abortSignal: AbortSignal.any([signal, stop.signal]),
+      // Our own fallback chain handles failures; the SDK's silent retries only add waiting.
+      maxRetries: 0,
+      abortSignal: AbortSignal.any([signal, stop.signal, late.signal]),
       messages: [
         {
           role: "user",
@@ -191,27 +289,99 @@ async function generate(
     };
     // fullStream, not textStream: provider errors (e.g. a 400 or 429) arrive as parts, not throws.
     for await (const part of result.fullStream) {
-      if (part.type === "error") return { wrote, error: describe(part.error) };
+      if (signal.aborted) return { wrote }; // the person left; the caller stops quietly
+      if (timedOut) return failed(TIMED_OUT);
+      if (part.type === "error") return failed(part.error);
       if (part.type !== "text-delta" || !part.text) continue;
+      clearTimeout(firstTimer);
       pending += part.text;
       for (let nl = pending.indexOf("\n"); nl >= 0; nl = pending.indexOf("\n")) {
         const line = pending.slice(0, nl + 1);
         pending = pending.slice(nl + 1);
         if (!emit(line)) {
           stop.abort();
-          return leaked ? { wrote, error: "the model started thinking out loud instead of answering" } : { wrote };
+          return leaked ? failed(LEAKED) : { wrote };
         }
       }
     }
+    if (signal.aborted) return { wrote };
+    if (timedOut) return failed(TIMED_OUT);
     if (pending) emit(pending);
-    return { wrote };
+    // A model that finishes with nothing is a failure too, so the next model gets a turn.
+    return wrote ? { wrote } : failed(EMPTY);
   } catch (error) {
-    if (stop.signal.aborted && !signal.aborted) return { wrote };
-    return { wrote, error: describe(error) };
+    if (signal.aborted) return { wrote };
+    if (timedOut) return failed(TIMED_OUT);
+    if (stop.signal.aborted) return { wrote };
+    return failed(error);
+  } finally {
+    clearTimeout(capTimer);
+    clearTimeout(firstTimer);
   }
 }
 
-function describe(error: unknown): string {
-  const e = error as { responseBody?: string; message?: string };
-  return (e?.responseBody || e?.message || String(error)).slice(0, 500);
+// Our own failure reasons (not provider errors), passed to describe().
+const TIMED_OUT = Symbol("timed out");
+const EMPTY = Symbol("empty answer");
+const LEAKED = Symbol("thinking out loud");
+
+/** Gateway refusals worth showing as they are (limits, credits, free allowance); AGENTS.md says to show these unchanged. */
+const SHOWN_AS_IS =
+  /^(limit_exceeded|promotion_blocked|insufficient_balance|org_blocked|org_inactive|enrollment_incomplete|byok_\w+|ERR_(QUOTA_EXCEEDED|BILLING_THRESHOLD_EXCEEDED|FREE_MODEL_LIMIT))$/;
+
+/** Looks through an error (and what it wraps) for a Gateway refusal: { type, message }. */
+function gatewayRefusal(value: unknown, depth = 0): string | null {
+  if (typeof value === "string" && depth < 3 && value.trimStart().startsWith("{")) {
+    try {
+      return gatewayRefusal(JSON.parse(value), depth + 1);
+    } catch {
+      return null;
+    }
+  }
+  if (!value || typeof value !== "object" || depth > 4) return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v.type === "string" && typeof v.message === "string" && SHOWN_AS_IS.test(v.type)) return v.message;
+  for (const inner of [v.error, v.data, v.responseBody, v.cause]) {
+    const found = gatewayRefusal(inner, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * Logs the details on the server and returns a short plain message for the person.
+ * Never returns provider response bodies, URLs with keys, request data or stack traces.
+ */
+function describe(model: ScanModel, error: unknown): string {
+  const tryAgain = isGateway(model) ? "Try again in a moment." : "Try again, or use the slower, more exact scan.";
+  if (error === TIMED_OUT) {
+    console.warn(`[scan] ${model}: timed out`);
+    return `The scanner didn't answer in time. ${tryAgain}`;
+  }
+  if (error === EMPTY) {
+    console.warn(`[scan] ${model}: finished with no output`);
+    return `The scanner sent back nothing. ${tryAgain}`;
+  }
+  if (error === LEAKED) {
+    console.warn(`[scan] ${model}: started thinking out loud instead of answering`);
+    return `The scanner got confused. ${tryAgain}`;
+  }
+  const e = error as { statusCode?: number; message?: string; responseBody?: string; name?: string } | undefined;
+  const status = typeof e?.statusCode === "number" ? e.statusCode : undefined;
+  // Details stay in the server log. The request (image, headers) is deliberately not logged.
+  console.warn(`[scan] ${model} error`, { name: e?.name, status, message: e?.message?.slice(0, 300), body: e?.responseBody?.slice(0, 500) });
+  if (isGateway(model)) {
+    const refusal = gatewayRefusal(error);
+    if (refusal) {
+      return refusal
+        .replace(/\b(sk|pk)-[A-Za-z0-9_-]{8,}/g, "[removed]")
+        .replace(/([?&](?:key|api_key|token)=)[^\s&]+/gi, "$1[removed]")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 500);
+    }
+  }
+  if (status === 429) return `The scanner is busy right now. ${tryAgain}`;
+  if (status === 401 || status === 403) return "The scanner isn't set up correctly on this server.";
+  return `The scanner ran into a problem. ${tryAgain}`;
 }
