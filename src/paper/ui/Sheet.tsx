@@ -27,7 +27,7 @@ const ASK_HINT: Record<string, string> = {
   recipe: "make it for 6, I have no eggs",
   pattern: "I'm knitting the large size",
   workout: "my max is 90 kg now",
-  menu: "I'll have the ramen and two beers, in euros",
+  menu: "I'll have the carbonara and a tiramisù, in pounds",
   "price-list": "3 of the first, 2 of the second, in euros",
 };
 

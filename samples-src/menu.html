@@ -1,0 +1,57 @@
+<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="common.css"><style>
+.paper-wrap { width: 800px; transform: perspective(1800px) rotateX(3deg) rotateY(3.5deg) rotateZ(1.5deg) translateY(-6px);
+  filter: drop-shadow(0 26px 22px rgba(0,0,0,.6)) drop-shadow(0 4px 5px rgba(0,0,0,.45)); }
+.paper { position: relative; padding: 50px 54px 58px; background: linear-gradient(100deg,#f3ead6,#f9f3e4 45%,#efe5cd);
+  font-family: 'Lora', 'Liberation Serif', serif; color: #2a2118; }
+.paper::before { content:""; position:absolute; inset:14px; border: 2px solid #8f2d1f; pointer-events:none; }
+.paper::after { content:""; position:absolute; inset:19px; border: 1px solid #8f2d1f; pointer-events:none; }
+.c { text-align: center; }
+.name { font-family: 'Playfair Display', serif; font-weight: 700; font-size: 50px; line-height: 1.05; letter-spacing: 1px; color: #8f2d1f; }
+.tag { font-style: italic; font-size: 23px; margin-top: 8px; color: #4a3d2f; }
+.gap { height: 66px; border-bottom: 1.5px solid #b9a98a; margin: 0 40px; }
+h2 { font-family: 'Barlow Condensed', sans-serif; text-transform: uppercase; letter-spacing: 6px; font-size: 26px; font-weight: 700; color: #8f2d1f; margin: 26px 0 10px; display: flex; justify-content: space-between; padding-left: 20px; }
+h2 small { font-size: 19px; letter-spacing: 3px; width: 215px; text-align: center; color: #8f6a55; }
+.dish { margin: 0 0 12px; padding-right: 215px; position: relative; }
+.dish .line { min-height: 40px; }
+.line { display: flex; align-items: baseline; gap: 10px; }
+.line .n { font-family: 'Playfair Display', serif; font-weight: 600; font-size: 29px; white-space: nowrap; }
+.line .dots { flex: 1; border-bottom: 2px dotted #9d8e72; transform: translateY(-5px); }
+.line .p { font-family: 'Lora', serif; font-weight: 700; font-size: 28px; white-space: nowrap; }
+.d { font-style: italic; font-size: 21px; color: #4a3d2f; margin-top: 2px; white-space: nowrap; line-height: 1.25; min-height: 30px; }
+.cop { margin-top: 20px; border-top: 1.5px solid #b9a98a; padding-top: 16px; }
+.cop .line .n { font-family: 'Lora', serif; font-style: italic; font-weight: 500; font-size: 25px; }
+.foot { height: 70px; }
+.fine { font-size: 18px; color: #5b4e3d; font-style: italic; }
+</style></head><body><div class="scene">
+<div class="surface slate"></div>
+<div class="stage"><div class="paper-wrap"><div class="paper">
+<div class="c name">Trattoria da Enzo</div>
+<div class="c tag">Cucina casalinga dal 1962 · Trastevere, Roma</div>
+<div class="gap"></div>
+
+<h2><span>Antipasti</span><small>Q.tà</small></h2>
+<div class="dish"><div class="line"><span class="n">Bruschetta al Pomodoro</span><span class="dots"></span><span class="p">€ 6,50</span></div>
+<div class="d">pane tostato, pomodorini, basilico</div></div>
+<div class="dish"><div class="line"><span class="n">Burrata e Prosciutto</span><span class="dots"></span><span class="p">€ 11,00</span></div>
+<div class="d">burrata pugliese, prosciutto crudo</div></div>
+
+<h2><span>Primi Piatti</span><small>Q.tà</small></h2>
+<div class="dish"><div class="line"><span class="n">Spaghetti alla Carbonara</span><span class="dots"></span><span class="p">€ 12,00</span></div>
+<div class="d">guanciale, uova, pecorino, pepe</div></div>
+<div class="dish"><div class="line"><span class="n">Lasagne della Nonna</span><span class="dots"></span><span class="p">€ 13,50</span></div>
+<div class="d">ragù di manzo, besciamella</div></div>
+<div class="dish"><div class="line"><span class="n">Risotto ai Funghi Porcini</span><span class="dots"></span><span class="p">€ 14,00</span></div>
+<div class="d">riso carnaroli, porcini freschi</div></div>
+
+<h2><span>Secondi Piatti</span><small>Q.tà</small></h2>
+<div class="dish"><div class="line"><span class="n">Saltimbocca alla Romana</span><span class="dots"></span><span class="p">€ 17,50</span></div>
+<div class="d">vitello, prosciutto, salvia, vino bianco</div></div>
+<div class="dish"><div class="line"><span class="n">Branzino al Forno</span><span class="dots"></span><span class="p">€ 19,00</span></div>
+<div class="d">branzino, patate, limone</div></div>
+
+<div class="cop dish"><div class="line"><span class="n">Coperto</span><span class="dots"></span><span class="p">€ 2,50</span></div>
+<div class="fine" style="margin-top:6px">per persona · servizio non incluso</div></div>
+<div class="foot"></div>
+</div><div class="grain" style="opacity:.3"></div></div></div>
+<div class="light"></div><div class="light2"></div>
+</div></body></html>

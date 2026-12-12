@@ -474,7 +474,8 @@ export function separatePins(layer: HTMLElement) {
     const rects = drawnRects(el, box);
     const kind = MOVABLE.find((k) => el.classList.contains(`pk-${k}`));
     if (kind) movable.push({ el, kind, rects });
-    else taken.push(...rects);
+    // A Toggle is see-through until tapped and spans whole bill lines: counting it would leave a Note nowhere to go.
+    else if (!el.classList.contains("pk-toggle")) taken.push(...rects);
   }
   movable.sort((a, c) => MOVABLE.indexOf(a.kind) - MOVABLE.indexOf(c.kind));
   const STEP = 3;

@@ -2,12 +2,13 @@
 
 **This paper is dead. Point your phone at it.**
 
-Paper Trail turns printed paper into a working interface, in place. Point your phone at a recipe, a restaurant bill, a knitting pattern or a workout sheet. A vision model reads the page and writes [OpenUI Lang](https://www.openui.com), and every control it writes is pinned exactly over the printed text it belongs to:
+Paper Trail turns printed paper into a working interface, in place. Point your phone at a recipe, a restaurant bill, a knitting pattern, a workout sheet or a menu in another language. A vision model reads the page and writes [OpenUI Lang](https://www.openui.com), and every control it writes is pinned exactly over the printed text it belongs to:
 
 - **Recipe:** a slider on "Serves 4" rewrites every amount on the page (`2¾ cups` → `5½ cups`), tick boxes go on the steps, and "Bake for 55 minutes" becomes a timer you can tap.
 - **Restaurant bill:** tap the lines you ate, set the number of people and the tip, and your share is written next to the total.
 - **Knitting pattern:** pick S / M / L / XL, and every `88 (96, 104, 112)` collapses to your size.
 - **Workout sheet:** move the training max, and every weight is recalculated. Rest times become timers.
+- **Menu in another language:** dish names are translated in place, prices are converted with an exchange rate you can adjust, and +/− buttons on each dish keep a running order total.
 
 There's no chat. The answer is the paper itself, now interactive.
 
@@ -16,6 +17,12 @@ There's no chat. The answer is the paper itself, now interactive.
 - **Hold still to scan.** No shutter needed: when the phone holds steady on a page of text for 1.5 s, it scans by itself (you can switch this off, or tap the shutter).
 - **Say what you want.** Tap the mic and say "split this 3 ways, I had the paneer" or "make it for 6". The model builds only what serves that request and presets the values from what you said. Follow-ups ("actually we're 4") build on earlier requests. No mic? Type it instead.
 - **The controls stay on the paper.** After a scan, the camera keeps running and the controls follow the page as the phone moves. If the page leaves the view, it's found again when it comes back. "Freeze" keeps the photo as a still.
+
+**After a scan.**
+
+- **Share it.** "Share result" sends the numbers that matter ("Table 12 · Your share ₹380 · 3 people") with a picture of the paper and its controls, through the phone's share sheet.
+- **It keeps your place.** Ticks, running timers and every value you set are saved with the paper. A timer that ends vibrates and beeps, and the screen stays on while one runs.
+- **Samples open instantly** from a saved scan. "Scan it live" runs the model on them for real.
 
 Built for the OpenUI **Burn The Chat** buildathon (Wildcard track).
 
@@ -51,21 +58,24 @@ camera frame ──► padded to 1000×1000 ──► /api/scan ──► vision
    i1 = Toggle($i1, [395, 205, 435, 790])
    ppl = Slider($people, 1, 10, 1, [285, 635, 320, 780], $people + " people")
    tot = Ink("₹" + @Round(1491 * (1 + @Num($tip) / 100)), [665, 640, 705, 810])
-   share = Note(($i1 || $i4) ? "Your share ₹" + @Round((($i1 ? 320 : 0) + ($i4 ? 180 : 0)) * 1.05 * (1 + @Num($tip) / 100)) : "₹" + @Round(1491 / $people) + " each", [668, 285, 700, 605])
+   share = Note(($i1 || $i4) ? "Your share ₹" + @Round((($i1 ? 320 : 0) + ($i4 ? 180 : 0)) * 1491 / 1420 * (1 + @Num($tip) / 100)) : "₹" + @Round(1491 / $people) + " each", [668, 285, 700, 605])
    ```
 
-4. **The overlay.** `<Renderer>` from `@openuidev/react-lang` renders the program inside a container sized to the frame (`container-type: size`). Pins are placed in `cqw`/`cqh` units, so they stay on the paper at any screen size.
+   Tax and service come from the paper itself (printed total ÷ subtotal), in the printed currency.
+
+4. **The overlay.** `<Renderer>` from `@openuidev/react-lang` renders the program inside a container sized to the frame (`container-type: size`). Pins are placed in `cqw`/`cqh` units, so they stay on the paper at any screen size. Notes, sliders and choices that would overlap another control are nudged apart after render; Ink, toggles, ticks and timers stay exactly on the print.
 
 ### Models
 
 | | Used for | First control on screen |
 |---|---|---|
 | **Kimi K3.1 Pro** on [Nebius Token Factory](https://tokenfactory.nebius.com) | every scan by default | 2.4–3.4 s |
-| **Gemini 4 Hydrogen** via [OpenUI Gateway](https://www.openui.com) | "Careful scan", and fallback when Kimi fails | 6–10 s |
+| **Gemini 4 Hydrogen** via [OpenUI Gateway](https://www.openui.com) | "Slower, exact scan", and fallback when Kimi fails | 6–10 s |
 
 Two details that mattered:
 - Kimi sometimes "thinks out loud" in its answer even with thinking off. Asking it to start with `root = Paper(` fixed this in testing. If it still happens, the server spots it on the first line and switches to Gemini.
 - The server also stops a model that starts writing the program a second time.
+- A model with no output after 12 s (Kimi) or 25 s (Gemini), or an empty answer, hands over to the next one. People see short plain errors; details stay in the server log.
 
 ## Run it
 
@@ -80,6 +90,8 @@ npm run dev:https         # for the live camera on a phone (camera needs https)
 |---|---|
 | `NEBIUS_API_KEY` | Kimi K3.1 Pro, the default scanner |
 | `THESYS_API_KEY` | OpenUI Gateway (Gemini). Create one with `npx @openuidev/cli@latest generate-api-key` |
+| `SCAN_DISABLED` | optional, `1` pauses live scans (samples still work) |
+| `SCAN_RATE_LIMIT`, `SCAN_RATE_WINDOW_S` | optional, per-instance scan limit (default 40 per 600 s). The deployed app also has a Vercel Firewall rate limit on `/api/scan` |
 
 With no keys, the app still runs: the samples load saved results.
 
@@ -98,9 +110,10 @@ src/paper/useSpeech.ts     voice requests (Web Speech API), with timeouts
 src/paper/steady.ts        "is the phone still on a page of text?" for auto scan
 src/paper/track.ts         keeps the overlay on the paper (optical flow + homography, ORB to find it again)
 src/paper/store.ts         papers saved in IndexedDB, on the device only
+src/paper/share.ts         Share result: summary text and a picture of the paper with its controls
 src/paper/ui/              Home, Camera, LiveView/LiveStage (tracked), Lens (still), Sheet, Stage, CodeView
-src/app/api/scan/route.ts  model routing, fallbacks, loop guards, rate limit
-public/samples/            sample photos and their saved results (*.oui), shown when a live scan can't run
+src/app/api/scan/route.ts  model routing, timeouts, fallbacks, loop guards, origin check, rate limit
+public/samples/            sample photos and their saved results (*.oui), opened instantly from the home page
 samples-src/               HTML sources of the synthetic sample photos
 ```
 
