@@ -10,6 +10,8 @@ const PROC_W = 360; // processing width; height follows the video's shape
 const MAX_POINTS = 160;
 const MIN_POINTS = 14; // fewer tracked points than this = no estimate this frame
 const REFILL = 90; // top up the points below this
+const REFILL_EVERY = 9; // ...but at most once in this many frames (a sparse page stays under REFILL for good)
+const RELOC_FAST = 34; // while lost for about the first second, look for the paper every 3 frames; after that every 8
 const ORB_POINTS = 300; // features kept for finding the paper again
 const GRID = 8; // spread the corners over an 8x8 grid so one busy area doesn't take them all
 
@@ -36,6 +38,7 @@ export class PaperTracker {
   private smooth: H = [...IDENTITY];
   private raw: H = [...IDENTITY]; // last good estimate, processing px
   private bad = 0; // frames in a row without a good estimate
+  private sinceFill = 0; // frames since the points were last topped up
   private found: InstanceType<typeof jsfeat.keypoint_t>[] = [];
   private ref: Described | null = null;
   private relocParams = new jsfeat.ransac_params_t(4, 3, 0.5, 0.995);
@@ -81,6 +84,7 @@ export class PaperTracker {
     this.raw = [...IDENTITY];
     this.smooth = [...IDENTITY];
     this.bad = 0;
+    this.sinceFill = 0;
     return this.count;
   }
 
@@ -139,9 +143,15 @@ export class PaperTracker {
     const ok = n >= MIN_POINTS && this.estimate(n);
     this.bad = ok ? 0 : this.bad + 1;
     // Top up the points from the current frame while the estimate is good, so they never run out.
-    if (ok && this.count < REFILL) this.add(this.corners(this.prev.data[0], MAX_POINTS - this.count), this.raw);
+    this.sinceFill++;
+    if (ok && this.count < REFILL && this.sinceFill >= REFILL_EVERY) {
+      this.sinceFill = 0;
+      this.add(this.corners(this.prev.data[0], MAX_POINTS - this.count), this.raw);
+    }
     // After a few bad frames in a row, look for the paper again by matching features with the capture.
-    if (this.bad >= 4 && this.bad % 3 === 1 && this.relocate()) this.bad = 0;
+    // Matching is slow, so it backs off the longer the paper stays lost.
+    const reloc = this.bad >= 4 && (this.bad < RELOC_FAST ? this.bad % 3 === 1 : (this.bad - RELOC_FAST) % 8 === 0);
+    if (reloc && this.relocate()) this.bad = 0;
     return { h: this.toVideo(), points: this.count, lost: this.bad > 6 };
   }
 
@@ -254,6 +264,7 @@ export class PaperTracker {
     this.smooth = this.toVideoRaw(h); // jump straight there, no glide from the old place
     this.count = 0;
     this.add(this.corners(this.prev.data[0], MAX_POINTS), h);
+    this.sinceFill = 0;
     return true;
   }
 

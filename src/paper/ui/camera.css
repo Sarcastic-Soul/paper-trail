@@ -1,0 +1,35 @@
+/* Camera and live view extras. Loaded after riso.css's rules by import order of the page; selectors here
+   are a little more specific where they have to win. */
+
+/* No-camera state: a big "Pick a photo" button and a way back to the samples. */
+.pt-camfail .pt-pickbig {
+  justify-self: center; justify-content: center; min-height: 56px; padding: 0 26px; font-size: 17px;
+  color: var(--ink); cursor: pointer; position: relative;
+}
+.pt-camfail .pt-pickbig svg { width: 24px; height: 24px; }
+.pt-camfail .pt-pickbig input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.pt-camfail .pt-pickbig:has(input:disabled) { opacity: .6; cursor: default; }
+.pt-camfail .pt-pickbig:has(input:focus-visible) { outline: 3px solid var(--paper); outline-offset: 3px; }
+.pt-camlink { justify-self: center; color: var(--paper); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
+.pt-camlink:focus-visible { outline: 3px solid var(--paper); outline-offset: 3px; }
+
+/* Short failure message over the camera (a scan or a picked photo did not work). */
+.pt-note {
+  position: absolute; left: 16px; right: 16px; bottom: 16px; z-index: 15; margin: 0; max-width: 40ch; justify-self: center;
+  background: var(--paper); border: 2.5px solid var(--ink); box-shadow: 3px 3px 0 var(--ink); padding: 8px 12px;
+  font-weight: 700; font-size: 14px; line-height: 1.3;
+}
+
+/* Live view: small action next to the "lost the paper" hint. */
+.pt-hint.pt-lost { z-index: 15; display: flex; align-items: center; gap: 8px; white-space: normal; max-width: calc(100% - 24px); }
+.pt-hint.pt-lost .pt-pill { align-self: auto; min-height: 32px; padding: 0 10px; font-size: 13px; box-shadow: 2px 2px 0 var(--ink); white-space: nowrap; }
+.pt-bar .pt-pill:disabled { opacity: .45; cursor: default; }
+
+/* Live sheet. riso.css gives the viewport 52dvh and the sheet 38dvh, which fits on paper (the sheet also overlaps
+   the viewport by 22px), but the screen itself is position: fixed, so on phones with a moving address bar it can
+   be a different height from the dvh numbers. Pin it to 100dvh, and on short screens give the paper a bit more. */
+.pt-cam.is-live { height: 100dvh; }
+@media (max-height: 640px) {
+  .pt-cam.is-live .pt-viewport { min-height: 52dvh; }
+  .pt-cam.is-live .pt-live-sheet { max-height: 34dvh; }
+}

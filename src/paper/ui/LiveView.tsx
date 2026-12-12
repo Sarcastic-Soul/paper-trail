@@ -44,11 +44,29 @@ export function LiveView({ session, viewport, onClose }: { session: LiveSession;
               <ArrowLeftIcon weight="bold" />
             </button>
             <Stamp view={view} />
-            <button className="pt-pill" onClick={() => router.push(`/p/${id}`)} aria-label="Freeze: keep the photo and stop the camera">
+            {/* Not while scanning: leaving now would cancel the scan and the still view would start a second, paid one. */}
+            <button
+              className="pt-pill"
+              onClick={() => router.push(`/p/${id}`)}
+              disabled={scanning}
+              aria-label={scanning ? "Freeze (available when the scan is done)" : "Freeze: keep the photo and stop the camera"}
+            >
               <SnowflakeIcon weight="bold" /> Freeze
             </button>
           </div>
-          {lost && <p className="pt-hint">Lost the paper. Point back at it, or freeze</p>}
+          {lost && (
+            <p className="pt-hint pt-lost" role="status">
+              Lost the paper. Point back at it.
+              <button className="pt-pill" onClick={onClose}>
+                Scan again
+              </button>
+              {!scanning && (
+                <button className="pt-pill" onClick={() => router.push(`/p/${id}`)}>
+                  Freeze last view
+                </button>
+              )}
+            </p>
+          )}
         </>,
         viewport,
       )}

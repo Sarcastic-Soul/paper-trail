@@ -13,8 +13,10 @@ import { useEffect, useRef, useState } from "react";
 
 import { frameFromBlob, frameFromVideo, type Frame } from "../image";
 import {
+  AUTO_COOLDOWN_MS,
   DETAIL_ABOVE,
   HOLD_MS,
+  PAGE_ABOVE,
   SMOOTH,
   STILL_BELOW,
   SteadyMeter,
@@ -22,6 +24,7 @@ import {
 import { createPaper } from "../store";
 import { PaperTracker } from "../track";
 import { useSpeech } from "../useSpeech";
+import "./camera.css";
 import { LiveView, type LiveSession } from "./LiveView";
 
 type CamState = "starting" | "live" | "denied" | "insecure";
@@ -32,6 +35,8 @@ export function Camera() {
   const [cam, setCam] = useState<CamState>("starting");
   const [flash, setFlash] = useState(0);
   const [busy, setBusy] = useState(false);
+  // A short message when a scan or a picked photo fails (storage blocked, bad file).
+  const [note, setNote] = useState("");
   const [typing, setTyping] = useState(false);
   const [typed, setTyped] = useState("");
   // After a camera scan the video keeps running and the paper's controls follow it (LiveView).
@@ -50,7 +55,10 @@ export function Camera() {
   const [steady, setSteady] = useState(0);
   const main = useRef<HTMLElement>(null);
   const needMove = useRef(false);
+  const lastAuto = useRef(0); // when auto scan last fired; it waits AUTO_COOLDOWN_MS between scans
   const shootRef = useRef<(command?: string) => Promise<void>>(async () => {});
+  // No live camera at all (blocked, none, or not https): only picking a photo works.
+  const dead = cam === "denied" || cam === "insecure";
   const paused = busy || listening || showTyping || live !== null;
   useEffect(() => {
     if (cam !== "live" || !auto || paused) return;
@@ -70,13 +78,19 @@ export function Camera() {
       );
       // After leaving a live paper, wait until the camera has moved, or it would scan the same page again.
       if (needMove.current && motion > STILL_BELOW * 2) needMove.current = false;
+      const cooling = Date.now() - lastAuto.current < AUTO_COOLDOWN_MS;
       stillFor =
-        !needMove.current && motion < STILL_BELOW && look.detail > DETAIL_ABOVE
+        !needMove.current &&
+        !cooling &&
+        motion < STILL_BELOW &&
+        look.detail > DETAIL_ABOVE &&
+        look.page > PAGE_ABOVE
           ? stillFor + TICK
           : 0;
       setSteady(Math.min(1, stillFor / HOLD_MS));
       if (stillFor >= HOLD_MS) {
         clearInterval(id);
+        lastAuto.current = Date.now();
         void shootRef.current();
       }
     }, TICK);
@@ -98,8 +112,9 @@ export function Camera() {
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: "environment" },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
+            // The capture is 1000 px, so 720p is plenty and cheaper to draw every frame.
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
           },
           audio: false,
         });
@@ -127,21 +142,42 @@ export function Camera() {
     const v = video.current;
     if (!v || cam !== "live" || busy) return;
     setBusy(true);
+    setNote("");
     setFlash((f) => f + 1);
     // Freeze for a moment so the photo and the tracker's reference are the same picture.
     v.pause();
-    const frame = frameFromVideo(v);
-    const tracker = new PaperTracker();
-    const points = tracker.start(v);
-    const c = command?.trim() || undefined;
-    const id = await createPaper(frame, "camera", c ? { command: c } : {});
-    // Too few corners to follow (blank page, dark room): use the still view instead.
-    if (points < 20) return router.replace(`/p/${id}`);
-    await v.play().catch(() => {});
-    setTyped("");
-    setTyping(false);
-    setLive({ id, frame, tracker, video: v });
-    setBusy(false);
+    let handedOver = false; // the live view or the still view now owns the video
+    let leaving = false; // heading to the still view: keep the button busy until the page changes
+    try {
+      const frame = frameFromVideo(v);
+      const tracker = new PaperTracker();
+      let points = 0;
+      try {
+        points = tracker.start(v);
+      } catch {
+        points = 0; // the tracker failed: fall back to the still view
+      }
+      const c = command?.trim() || undefined;
+      const id = await createPaper(frame, "camera", c ? { command: c } : {});
+      // Too few corners to follow (blank page, dark room): use the still view instead.
+      if (points < 20) {
+        handedOver = leaving = true;
+        router.replace(`/p/${id}`);
+        return;
+      }
+      await v.play().catch(() => {});
+      setTyped("");
+      setTyping(false);
+      setLive({ id, frame, tracker, video: v });
+      handedOver = true;
+    } catch {
+      setNote(
+        "Couldn't save this scan. The browser may be blocking storage (private mode?). Try again, or pick a photo.",
+      );
+    } finally {
+      if (!handedOver) void v.play().catch(() => {});
+      if (!leaving) setBusy(false);
+    }
   }
 
   function closeLive() {
@@ -159,15 +195,29 @@ export function Camera() {
     else speech.start();
   }
 
-  async function pick(file: File | undefined) {
+  async function pick(input: HTMLInputElement) {
+    const file = input.files?.[0];
+    input.value = ""; // so the same photo can be picked again after a failure
     if (!file) return;
     setBusy(true);
-    await open(await frameFromBlob(file), "upload");
+    setNote("");
+    try {
+      await open(await frameFromBlob(file), "upload");
+    } catch {
+      setNote(
+        "Couldn't open that photo. The browser may be blocking storage (private mode?). Try another photo.",
+      );
+      setBusy(false);
+    }
   }
 
   return (
     <main className={`pt-app pt-cam${live ? " is-live" : ""}`} ref={main}>
-      <div className="pt-viewport" ref={setViewport}>
+      <div
+        className="pt-viewport"
+        ref={setViewport}
+        data-pt-stage={live ? "live" : undefined}
+      >
         <video ref={video} playsInline muted aria-label="Camera view" />
         {cam === "live" && !live && (
           <>
@@ -188,7 +238,7 @@ export function Camera() {
             )}
           </>
         )}
-        {(cam === "denied" || cam === "insecure") && (
+        {dead && (
           <div className="pt-camfail" role="alert">
             <b>No live camera here</b>
             <p>
@@ -196,7 +246,25 @@ export function Camera() {
                 ? "Browsers only allow the live camera on a secure (https) page. Pick a photo instead, or open the https address."
                 : "Camera access was blocked or there's no camera. Allow it in the browser settings, or pick a photo instead."}
             </p>
+            <label className="pt-btn is-ink pt-pickbig">
+              <ImagesIcon weight="bold" />
+              {busy ? "Opening the photo…" : "Pick a photo"}
+              <input
+                type="file"
+                accept="image/*"
+                disabled={busy}
+                onChange={(e) => void pick(e.currentTarget)}
+              />
+            </label>
+            <Link href="/#samples" className="pt-camlink">
+              Or try a sample paper
+            </Link>
           </div>
+        )}
+        {note && !live && (
+          <p className="pt-note" role="alert">
+            {note}
+          </p>
         )}
         {flash > 0 && <div key={flash} className="pt-flash" aria-hidden />}
         {!live && (
@@ -204,14 +272,16 @@ export function Camera() {
             <Link href="/" className="pt-sq" aria-label="Back to home">
               <ArrowLeftIcon weight="bold" />
             </Link>
-            <button
-              className={`pt-pill${auto ? " is-on" : ""}`}
-              role="switch"
-              aria-checked={auto}
-              onClick={() => setAuto(!auto)}
-            >
-              Auto scan <b>{auto ? "on" : "off"}</b>
-            </button>
+            {!dead && (
+              <button
+                className={`pt-pill${auto ? " is-on" : ""}`}
+                role="switch"
+                aria-checked={auto}
+                onClick={() => setAuto(!auto)}
+              >
+                Auto scan <b>{auto ? "on" : "off"}</b>
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -223,7 +293,7 @@ export function Camera() {
           onClose={closeLive}
         />
       )}
-      {!live && (
+      {!live && !dead && (
         <div className="pt-cambar">
           {(listening || speech.text) && !busy && (
             <p className="pt-bubble" aria-live="polite">
@@ -260,7 +330,7 @@ export function Camera() {
               type="file"
               accept="image/*"
               capture="environment"
-              onChange={(e) => pick(e.target.files?.[0])}
+              onChange={(e) => void pick(e.currentTarget)}
             />
           </label>
           <button

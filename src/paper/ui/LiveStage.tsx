@@ -2,12 +2,15 @@
 // The overlay on top of the running camera, glued to the paper by the tracker.
 // Every video frame: layer px --F--> captured-video px --T (tracker)--> current-video px --C--> screen px.
 // The layer is a square in the frame's 0–1000 units, so the model's boxes need no conversion here either.
+// Share/export code: the stage is the camera viewport, marked data-pt-stage="live" by Camera. It holds the <video>
+// (object-fit: cover, camera frame) and this layer (data-pt-stage-layer), whose inline `transform` is the
+// matrix3d that maps layer px to viewport CSS px (origin 0 0). Layer width/height in CSS px are in its style.
 import { Renderer } from "@openuidev/react-lang";
 import { useEffect, useRef, useState } from "react";
 
 import type { Frame } from "../image";
 import { library } from "../library";
-import type { H, PaperTracker } from "../track";
+import { IDENTITY, type H, type PaperTracker } from "../track";
 
 type M3 = number[];
 const mul = (a: M3, b: M3): M3 => [
@@ -43,6 +46,7 @@ export function LiveStage({ video, viewport, frame, tracker, program, streaming,
   // parts of the pins (chips, notes) start at their real size.
   const [size, setSize] = useState(0);
   const lostRef = useRef(false);
+  const lastH = useRef<H>(IDENTITY);
   const onTrackRef = useRef(onTrack);
   useEffect(() => {
     onTrackRef.current = onTrack;
@@ -64,7 +68,12 @@ export function LiveStage({ video, viewport, frame, tracker, program, streaming,
       if (!alive) return;
       const el = layer.current;
       if (el && v.videoWidth) {
-        const t = tracker.update(v);
+        let t: { h: H; points: number; lost: boolean };
+        try {
+          t = tracker.update(v);
+        } catch {
+          t = { h: lastH.current, points: 0, lost: true }; // the tracker failed: keep the last place and show "lost"
+        }
         const VW = v.videoWidth;
         const VH = v.videoHeight;
         const s = Math.max(vp.clientWidth / VW, vp.clientHeight / VH);
@@ -74,6 +83,7 @@ export function LiveStage({ video, viewport, frame, tracker, program, streaming,
         const ky = (1000 / L) * (VH / r.h);
         const F = [kx, 0, (-r.x * VW) / r.w, 0, ky, (-r.y * VH) / r.h, 0, 0, 1];
         el.style.transform = css(mul(C, mul(t.h as H as M3, F)));
+        lastH.current = t.h;
         if (t.lost !== lostRef.current) {
           lostRef.current = t.lost;
           el.dataset.lost = String(t.lost);
@@ -97,6 +107,7 @@ export function LiveStage({ video, viewport, frame, tracker, program, streaming,
     <div
       ref={layer}
       className="pt-live-layer"
+      data-pt-stage-layer=""
       style={{ width: size || 1, height: size || 1, visibility: size ? "visible" : "hidden" }}
     >
       {program && (
