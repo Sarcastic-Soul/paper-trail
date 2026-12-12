@@ -1,6 +1,7 @@
 // Parse every prompt example against the generated spec; fail on any error.
-// Also checks that each example uses a known kind and that no Note or Slider box sits on another box
-// (the prompt tells the model to keep them apart, so the examples must too).
+// Also checks that each example uses a known kind, that no Note or Slider box sits on another box
+// or on the chips a Choice hangs under its box (the prompt tells the model to keep them apart, so the
+// examples must too), that no Timer box sits on a Check box, and that money uses @Fixed, not @Round(x, 2).
 // Run: node scripts/check-examples.mjs   (after `npm run generate:paper`)
 import { readFileSync } from "node:fs";
 import { createParser } from "@openuidev/lang-core";
@@ -21,10 +22,17 @@ for (const [i, ex] of spec.promptOptions.examples.entries()) {
     const m = [...line.matchAll(/\[(\d+),\s*(\d+),\s*(\d+),\s*(\d+)\]/g)].pop();
     if (name && m) boxes.push({ id: name[1], comp: name[2], b: m.slice(1).map(Number) });
   }
+  // A Choice draws its chips below its box (about 50 units tall); a Note or Slider must stay clear of them too.
+  for (const c of [...boxes]) if (c.comp === "Choice") boxes.push({ id: `${c.id} chips`, comp: "chips", b: [c.b[2], c.b[1], c.b[2] + 55, c.b[3]] });
+  if (/@Round\([^\n]*, 2\)/.test(ex)) problems.push("money with @Round(x, 2): use @Fixed(x, 2)");
   const hit = (a, c) => Math.min(a[2], c[2]) > Math.max(a[0], c[0]) && Math.min(a[3], c[3]) > Math.max(a[1], c[1]);
   for (const a of boxes) {
-    if (a.comp !== "Note" && a.comp !== "Slider") continue;
-    for (const c of boxes) if (c !== a && hit(a.b, c.b)) problems.push(`${a.comp} ${a.id} overlaps ${c.comp} ${c.id}`);
+    if (a.comp !== "Note" && a.comp !== "Slider" && a.comp !== "Timer") continue;
+    for (const c of boxes) {
+      if (c === a || !hit(a.b, c.b)) continue;
+      if (a.comp === "Timer" && c.comp !== "Check" && c.comp !== "Timer") continue;
+      problems.push(`${a.comp} ${a.id} overlaps ${c.comp} ${c.id}`);
+    }
   }
   console.log(`example ${i + 1}: ${problems.length ? "FAIL\n  " + problems.join("\n  ") : "ok"}`);
   bad += problems.length;

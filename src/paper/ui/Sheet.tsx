@@ -13,7 +13,7 @@ import {
   WarningIcon,
 } from "@phosphor-icons/react";
 import { motion, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { findLayer, readInks, shareResult } from "../share";
 import { readHeader } from "../store";
@@ -22,13 +22,14 @@ import { useSpeech } from "../useSpeech";
 import { CodeView } from "./CodeView";
 import { kindLabel, MODEL_LABEL, summarize, totalControls } from "./summary";
 
+// Short on purpose: the box is narrow on a phone, with a mic and a send button beside it.
 const ASK_HINT: Record<string, string> = {
-  bill: "split it 3 ways, I had the paneer",
-  recipe: "make it for 6, I have no eggs",
-  pattern: "I'm knitting the large size",
-  workout: "my max is 90 kg now",
-  menu: "I'll have the carbonara and a tiramisù, in pounds",
-  "price-list": "3 of the first, 2 of the second, in euros",
+  bill: "Split 3 ways, I had dal",
+  recipe: "Make it for 6, no eggs",
+  pattern: "I'm knitting the large",
+  workout: "My max is 90 kg now",
+  menu: "I'll have the carbonara",
+  "price-list": "3 of the first, in €",
 };
 
 /** Show the server's message only when it is short and plain text (no JSON, markup or stack traces). */
@@ -38,7 +39,53 @@ function plainServerMessage(raw: string | null): string | null {
   return t;
 }
 
-export function Sheet({ view, className = "", children }: { view: PaperView; className?: string; children?: ReactNode }) {
+/** The grab handle: tap it, or swipe down / up on it, to fold the sheet away or bring it back. */
+function Handle({ collapsed, onChange }: { collapsed: boolean; onChange: (collapsed: boolean) => void }) {
+  const startY = useRef<number | null>(null);
+  const swiped = useRef(false);
+  return (
+    <button
+      type="button"
+      className="pt-grab"
+      aria-expanded={!collapsed}
+      aria-label={collapsed ? "Show the full panel" : "Fold the panel away to see more of the paper"}
+      onPointerDown={(e) => {
+        startY.current = e.clientY;
+        swiped.current = false;
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerUp={(e) => {
+        if (startY.current === null) return;
+        const dy = e.clientY - startY.current;
+        startY.current = null;
+        if (Math.abs(dy) > 24) {
+          swiped.current = true;
+          onChange(dy > 0);
+        }
+      }}
+      onPointerCancel={() => (startY.current = null)}
+      onClick={() => {
+        if (swiped.current) swiped.current = false;
+        else onChange(!collapsed);
+      }}
+    >
+      <span aria-hidden />
+    </button>
+  );
+}
+
+type SheetProps = {
+  view: PaperView;
+  className?: string;
+  children?: ReactNode;
+  /** Pass both to make the sheet foldable (the paper page does; the camera view does not). */
+  collapsed?: boolean;
+  onCollapsedChange?: (collapsed: boolean) => void;
+  /** $variables that just changed: their lines light up in the code view. */
+  hotVars?: ReadonlySet<string>;
+};
+
+export function Sheet({ view, className = "", children, collapsed = false, onCollapsedChange, hotVars }: SheetProps) {
   const reduce = useReducedMotion();
   const { paper, scan, scanning, ask, loadSaved, reset, remove, runScan, run, fellBack } = view;
   const [showCode, setShowCode] = useState(false);
@@ -46,6 +93,8 @@ export function Sheet({ view, className = "", children }: { view: PaperView; cla
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [shareNote, setShareNote] = useState<string | null>(null);
+  // Why the last live scan failed, kept after a sample falls back to its saved scan (which clears scan.error).
+  const [why, setWhy] = useState<{ from: string | null; msg: string | null } | null>(null);
   const timers = useRef<{ del?: ReturnType<typeof setTimeout>; note?: ReturnType<typeof setTimeout> }>({});
   // The text of every Ink right after the scan, so a share can tell which numbers the person changed.
   const baseline = useRef<string[] | null>(null);
@@ -71,6 +120,10 @@ export function Sheet({ view, className = "", children }: { view: PaperView; cla
     setAsked("");
     ask(said);
   });
+  // Remember why the last live scan failed (set while rendering, so there is no extra pass).
+  if (scan.status === "scanning" && why) setWhy(null);
+  else if (scan.status === "error" && why?.from !== scan.error) setWhy({ from: scan.error, msg: plainServerMessage(scan.error) });
+  const failedWhy = why?.msg ?? null;
   const canSpeak = speech.state === "idle" || speech.state === "listening";
   if (!paper) return null;
 
@@ -80,6 +133,10 @@ export function Sheet({ view, className = "", children }: { view: PaperView; cla
   const { kind, title } = readHeader(program);
   const isSample = paper.source.startsWith("sample:");
   const isSaved = paper.model === "saved";
+  const foldable = onCollapsedChange !== undefined;
+  const folded = foldable && collapsed;
+  const heads = [program ? kindLabel(kind) : "Reading the paper", ...parts];
+  const lineCount = program.split("\n").filter((l) => l.trim()).length;
 
   function onDelete() {
     if (!confirmDelete) {
@@ -115,6 +172,42 @@ export function Sheet({ view, className = "", children }: { view: PaperView; cla
   const serverMessage = plainServerMessage(scan.error);
   const nothingFound = scan.error?.startsWith("Nothing on this paper") ?? false;
 
+  const shareButton = (
+    <button className="pt-btn is-primary" onClick={onShare} disabled={sharing}>
+      {sharing ? <CircleNotchIcon weight="bold" className="pt-spin" /> : <ShareNetworkIcon weight="bold" />}
+      {sharing ? "Making the picture…" : "Share result"}
+    </button>
+  );
+
+  // Folded: one row with the title and the one thing you most likely want to do next.
+  if (folded) {
+    return (
+      <motion.section className={`pt-sheet is-folded ${className}`} aria-label="What was found" initial={false}>
+        <Handle collapsed onChange={(c) => onCollapsedChange?.(c)} />
+        <div className="pt-dock">
+          <p className="pt-dock-title">
+            <b>{program ? kindLabel(kind) : "Reading the paper"}</b>
+            <span>{scanning ? (n ? `${n} pinned` : "reading…") : title || paper.title}</span>
+          </p>
+          {scanning ? (
+            <button className="pt-btn" onClick={scan.cancel}>
+              Stop
+            </button>
+          ) : isDone && n > 0 ? (
+            shareButton
+          ) : scan.status === "error" || scan.status === "cancelled" ? (
+            <button className="pt-btn is-primary" onClick={() => runScan(paper)}>
+              <ArrowCounterClockwiseIcon weight="bold" /> {scan.status === "error" ? "Try again" : "Scan again"}
+            </button>
+          ) : null}
+        </div>
+        <p className="pt-say" role="status" aria-live="polite">
+          {shareNote}
+        </p>
+      </motion.section>
+    );
+  }
+
   return (
     <motion.section
       className={`pt-sheet ${className}`}
@@ -124,18 +217,20 @@ export function Sheet({ view, className = "", children }: { view: PaperView; cla
       transition={{ type: "spring", bounce: 0, duration: 0.5 }}
     >
       <div className="pt-sheetbar">
-        <div className="pt-grab" aria-hidden />
         <button className="pt-codebtn" aria-expanded={showCode} onClick={() => setShowCode(!showCode)}>
-          <CodeIcon weight="bold" /> OpenUI code
+          <CodeIcon weight="bold" /> OpenUI Lang{lineCount > 0 && <> · {lineCount} {lineCount === 1 ? "line" : "lines"}</>}
         </button>
+        {foldable && <Handle collapsed={false} onChange={(c) => onCollapsedChange?.(c)} />}
       </div>
       <h1>
-        {program ? kindLabel(kind) : "Reading the paper"}
-        {parts.map((p, i) => (
-          <span key={p}>
-            {" · "}
-            {i === 0 ? <mark>{p}</mark> : p}
-          </span>
+        {heads.map((t, i) => (
+          <Fragment key={t}>
+            {i > 0 && " "}
+            <span className="pt-part">
+              {i === 1 ? <mark>{t}</mark> : t}
+              {i < heads.length - 1 && <span aria-hidden> ·</span>}
+            </span>
+          </Fragment>
         ))}
       </h1>
       <p className="pt-meta">
@@ -158,7 +253,13 @@ export function Sheet({ view, className = "", children }: { view: PaperView; cla
         )}
       </p>
       {!scanning && isSaved && fellBack && (
-        <p className="pt-soft">The live scan didn&apos;t work, so this is the saved scan.</p>
+        <p className="pt-soft">
+          <WarningIcon weight="bold" />
+          <span>
+            The live scan didn&apos;t work, so this is the saved scan.
+            {failedWhy && <> {failedWhy}</>}
+          </span>
+        </p>
       )}
       {!scanning && scan.partial && (
         <p className="pt-soft">
@@ -173,7 +274,7 @@ export function Sheet({ view, className = "", children }: { view: PaperView; cla
         </ol>
       )}
 
-      {showCode && <CodeView code={program} streaming={scanning} />}
+      {showCode && <CodeView code={program} streaming={scanning} hotVars={hotVars} />}
 
       {children}
 
@@ -230,19 +331,14 @@ export function Sheet({ view, className = "", children }: { view: PaperView; cla
           </button>
         ) : (
           <>
-            {isDone && n > 0 && (
-              <button className="pt-btn is-primary" onClick={onShare} disabled={sharing}>
-                {sharing ? <CircleNotchIcon weight="bold" className="pt-spin" /> : <ShareNetworkIcon weight="bold" />}
-                {sharing ? "Making the picture…" : "Share result"}
-              </button>
-            )}
+            {isDone && n > 0 && shareButton}
             {(scan.status === "error" || scan.status === "cancelled") && (
               <button className="pt-btn is-primary" onClick={() => runScan(paper)}>
                 <ArrowCounterClockwiseIcon weight="bold" /> {scan.status === "error" ? "Try again" : "Scan again"}
               </button>
             )}
             {isSample && isSaved && scan.status !== "error" && (
-              <button className="pt-btn is-ink" onClick={() => runScan(paper)}>
+              <button className="pt-btn" onClick={() => runScan(paper)}>
                 <LightningIcon weight="bold" /> Scan it live
               </button>
             )}
@@ -277,12 +373,19 @@ export function Sheet({ view, className = "", children }: { view: PaperView; cla
   );
 }
 
-/** "11 controls live" / "reading 1.6 s": the stamp on top of the paper. */
-export function Stamp({ view }: { view: PaperView }) {
-  const { scan, scanning, elapsed } = view;
+/** "11 controls live" / "reading 1.6 s": the stamp on top of the paper. With `fade` it fades out a few seconds after the scan, so it stops covering the printed title. */
+export function Stamp({ view, fade = false }: { view: PaperView; fade?: boolean }) {
+  const { scan, scanning, elapsed, run } = view;
   const n = totalControls(scan.program);
+  const key = `${run.key}-${scan.status}`;
+  const [fadedKey, setFadedKey] = useState("");
+  useEffect(() => {
+    if (!fade || scan.status !== "done") return;
+    const t = setTimeout(() => setFadedKey(key), 3500);
+    return () => clearTimeout(t);
+  }, [fade, scan.status, key]);
   return (
-    <span className="pt-stamp" aria-live="polite">
+    <span className={`pt-stamp${fade && fadedKey === key ? " is-gone" : ""}`} aria-live="polite">
       {scanning ? (
         <>
           <b>{n ? `${n} pinned` : "reading"}</b> {elapsed.toFixed(1)} s

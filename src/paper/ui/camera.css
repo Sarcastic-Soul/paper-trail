@@ -4,12 +4,18 @@
 /* No-camera state: a big "Pick a photo" button and a way back to the samples. */
 .pt-camfail .pt-pickbig {
   justify-self: center; justify-content: center; min-height: 56px; padding: 0 26px; font-size: 17px;
-  color: var(--ink); cursor: pointer; position: relative;
+  background: var(--pink); color: var(--ink); border-color: var(--paper); box-shadow: 4px 4px 0 var(--paper);
+  font-family: var(--disp); font-weight: 800; letter-spacing: -.02em; flex: 0 0 auto; cursor: pointer; position: relative;
 }
+.pt-camfail .pt-pickbig:hover { background: var(--pink); }
 .pt-camfail .pt-pickbig svg { width: 24px; height: 24px; }
 .pt-camfail .pt-pickbig input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .pt-camfail .pt-pickbig:has(input:disabled) { opacity: .6; cursor: default; }
 .pt-camfail .pt-pickbig:has(input:focus-visible) { outline: 3px solid var(--paper); outline-offset: 3px; }
+/* In-app browser help: a line of advice and a copy button. */
+.pt-camfail .pt-inapp { color: var(--paper); font-weight: 700; max-width: 30ch; }
+.pt-camfail .pt-copylink { justify-self: center; min-height: 48px; padding: 0 20px; font-size: 16px; color: var(--ink); border-color: var(--paper); box-shadow: 3px 3px 0 var(--paper); }
+.pt-camfail .pt-copylink svg { width: 22px; height: 22px; }
 .pt-camlink { justify-self: center; color: var(--paper); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; }
 .pt-camlink:focus-visible { outline: 3px solid var(--paper); outline-offset: 3px; }
 
@@ -33,3 +39,9 @@
   .pt-cam.is-live .pt-viewport { min-height: 52dvh; }
   .pt-cam.is-live .pt-live-sheet { max-height: 34dvh; }
 }
+
+/* A downward drag on the camera must not pull the page down to refresh it. */
+html:has(.pt-cam), body:has(.pt-cam), .pt-cam { overscroll-behavior: none; }
+
+/* The hint pill may wrap on narrow screens instead of running off the sides. */
+.pt-cam .pt-hint { white-space: normal; width: max-content; max-width: calc(100% - 24px); text-align: center; }

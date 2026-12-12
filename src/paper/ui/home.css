@@ -1,0 +1,59 @@
+/* Home page extras. Loaded after riso.css, so these rules win on equal specificity; where riso.css
+   has a more specific rule (the demo crop) the selector below is prefixed with .pt-home. */
+
+/* ---------- first paint: fade in with CSS, so the text is readable before JS runs ---------- */
+@keyframes pt-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+.pt-home .pt-rise { animation: pt-rise 450ms var(--ease) both; animation-delay: calc(50ms + var(--i, 0) * 50ms); }
+@media (prefers-reduced-motion: reduce) {
+  .pt-home .pt-rise { animation: none; }
+}
+
+/* ---------- skip link: first in tab order, only seen when focused ---------- */
+.pt-skip {
+  position: absolute; left: 20px; top: 8px; z-index: 20; padding: 8px 14px; background: var(--paper); border: 2.5px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink); font-weight: 700; font-size: 14px; transform: translateY(-200%);
+}
+.pt-skip:focus-visible { transform: none; }
+.pt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- the one line that says OpenUI does the work ---------- */
+.pt-sub { text-wrap: balance; }
+.pt-how { margin-top: 10px; font-family: var(--mono); font-size: 12.5px; line-height: 1.4; color: var(--soft); max-width: 40ch; }
+.pt-how b { color: var(--ink); font-weight: 500; border-bottom: 2px solid var(--pink); }
+
+/* ---------- laptop hint: only where a camera is unlikely ---------- */
+.pt-laptop { display: none; margin: 18px 0 0 4px; align-items: center; flex-wrap: wrap; gap: 6px 12px; font-size: 14px; color: var(--soft); max-width: 44ch; }
+.pt-laptop button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 2.5px solid var(--ink); border-radius: 8px;
+  background: var(--paper); box-shadow: 2px 2px 0 var(--ink); font-weight: 700; font-size: 14px; color: var(--ink);
+}
+.pt-laptop button:hover { background: var(--pink); }
+.pt-laptop button:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
+.pt-laptop button svg { width: 16px; height: 16px; }
+@media (hover: hover) and (pointer: fine), (min-width: 900px) {
+  .pt-laptop { display: flex; }
+}
+
+/* ---------- visible failure message ---------- */
+.pt-note { margin: 4px 0 0 4px; padding: 8px 12px; width: fit-content; max-width: 100%; border: 2.5px solid var(--ink); border-radius: 10px; background: var(--paper-2); font-size: 14px; font-weight: 600; }
+.pt-sec + .pt-note, .pt-note + .pt-picks { margin-top: 10px; }
+
+/* ---------- demo tag: keep it on one line on phones ---------- */
+.pt-demo-tag .short { white-space: nowrap; }
+
+/* ---------- small phones / short screens: first screen must reach "Point at paper" ---------- */
+@media (max-width: 400px), (max-height: 700px) {
+  .pt-home { padding-left: 16px; padding-right: 16px; }
+  .pt-home .pt-top { height: 44px; }
+  .pt-home .pt-hl { margin-top: 10px; font-size: 44px; }
+  .pt-home .pt-hl .dead { border-width: 2.5px; padding: 0 8px 4px 6px; box-shadow: 4px 4px 0 var(--ink); }
+  .pt-home .pt-sub { margin-top: 10px; font-size: 16px; }
+  .pt-home .pt-how { margin-top: 6px; font-size: 11.5px; }
+  .pt-home .pt-demo { margin-top: 20px; }
+  .pt-home .pt-capture { margin-top: 18px; min-height: 80px; }
+  .pt-home .pt-capture b { font-size: 30px; }
+  .pt-demo-tag { font-size: 12px; }
+}

@@ -58,7 +58,15 @@ export function buildShareText(layer: HTMLElement, title: string, baseline: stri
     parts.pop();
     line = [head, ...parts.slice(0, 6)].filter(Boolean).join(" · ");
   }
-  return `${line}\n${window.location.origin}\nMade with Paper Trail (OpenUI)`;
+  return `${line}\n${siteUrl()}\nMade with Paper Trail (OpenUI)`;
+}
+
+const LIVE_SITE = "https://paper-trail-openui.vercel.app";
+
+/** The address people can open from a shared post. On a dev machine or a LAN address that would be useless, so the live site is used instead. */
+function siteUrl(): string {
+  const o = window.location.origin;
+  return /^https:\/\/[^/]*\./.test(o) && !/^https:\/\/(192\.168|10\.|127\.)/.test(o) ? o : LIVE_SITE;
 }
 
 // ---------- the picture ----------
@@ -283,11 +291,24 @@ export async function renderShareImage(layer: HTMLElement, frame: Frame): Promis
   const mark = foot * 0.5;
   ctx.fillStyle = HOT;
   ctx.fillRect(12 * k, height + (foot - mark) / 2, mark * 0.8, mark);
-  ctx.fillStyle = PAPER;
-  ctx.font = `600 ${12 * k}px ui-monospace, monospace`;
-  ctx.textAlign = "left";
+  const addr = siteUrl().replace(/^https?:\/\//, "");
+  const textX = 12 * k + mark * 0.8 + 8 * k;
+  const midY = height + foot / 2;
   ctx.textBaseline = "middle";
-  ctx.fillText("Paper Trail · made with OpenUI", 12 * k + mark * 0.8 + 8 * k, height + foot / 2);
+  // The address sits small on the right, so a screenshot of the picture still says where to go.
+  // On a narrow picture the left text gives way first.
+  ctx.font = `500 ${11 * k}px ui-monospace, monospace`;
+  const addrW = ctx.measureText(addr).width;
+  ctx.font = `600 ${12 * k}px ui-monospace, monospace`;
+  const room = width - 12 * k - addrW - 14 * k - textX;
+  const left = ["Paper Trail · made with OpenUI", "Paper Trail"].find((t) => ctx.measureText(t).width <= room) ?? "";
+  ctx.fillStyle = PAPER;
+  ctx.textAlign = "left";
+  ctx.fillText(left, textX, midY);
+  ctx.font = `500 ${11 * k}px ui-monospace, monospace`;
+  ctx.fillStyle = HOT;
+  ctx.textAlign = "right";
+  ctx.fillText(addr, width - 12 * k, midY);
 
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not make the picture"))), "image/png"));
 }

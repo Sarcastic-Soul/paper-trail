@@ -21,6 +21,9 @@ export function LiveView({ session, viewport, onClose }: { session: LiveSession;
   const view = usePaper(id);
   const { scan, scanning, run, onState } = view;
   const [lost, setLost] = useState(false);
+  // Freezing opens the still view, which would start another paid scan if there is no result yet
+  // (still scanning, failed or cancelled). So only when the scan is done and the paper has a program.
+  const canFreeze = !scanning && !!view.paper?.program;
 
   return (
     <>
@@ -44,12 +47,12 @@ export function LiveView({ session, viewport, onClose }: { session: LiveSession;
               <ArrowLeftIcon weight="bold" />
             </button>
             <Stamp view={view} />
-            {/* Not while scanning: leaving now would cancel the scan and the still view would start a second, paid one. */}
+            {/* Not without a result: leaving now would cancel the scan and the still view would start a second, paid one. */}
             <button
               className="pt-pill"
               onClick={() => router.push(`/p/${id}`)}
-              disabled={scanning}
-              aria-label={scanning ? "Freeze (available when the scan is done)" : "Freeze: keep the photo and stop the camera"}
+              disabled={!canFreeze}
+              aria-label={canFreeze ? "Freeze: keep the photo and stop the camera" : "Freeze (available when the scan is done)"}
             >
               <SnowflakeIcon weight="bold" /> Freeze
             </button>
@@ -60,7 +63,7 @@ export function LiveView({ session, viewport, onClose }: { session: LiveSession;
               <button className="pt-pill" onClick={onClose}>
                 Scan again
               </button>
-              {!scanning && (
+              {canFreeze && (
                 <button className="pt-pill" onClick={() => router.push(`/p/${id}`)}>
                   Freeze last view
                 </button>

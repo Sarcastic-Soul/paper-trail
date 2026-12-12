@@ -285,6 +285,8 @@ async function generate(
     let roots = 0;
     let statements = 0;
     let leaked = false;
+    let tooLong = false;
+    let hitTokenCap = false;
     const emit = (line: string) => {
       if (/^\s*```/.test(line) || (!line.trim() && !statements)) return true; // code fences, leading blank lines
       if (!statements && !PROGRAM_START.test(line)) {
@@ -292,7 +294,10 @@ async function generate(
         return false;
       }
       if (/^\s*root\s*=/.test(line) && ++roots > 1) return false;
-      if (line.trim() && ++statements > MAX_STATEMENTS) return false;
+      if (line.trim() && ++statements > MAX_STATEMENTS) {
+        tooLong = true;
+        return false;
+      }
       write(line);
       wrote = true;
       return true;
@@ -302,6 +307,7 @@ async function generate(
       if (signal.aborted) return { wrote }; // the person left; the caller stops quietly
       if (timedOut) return failed(TIMED_OUT);
       if (part.type === "error") return failed(part.error);
+      if (part.type === "finish" && part.finishReason === "length") hitTokenCap = true;
       if (part.type !== "text-delta" || !part.text) continue;
       clearTimeout(firstTimer);
       pending += part.text;
@@ -310,15 +316,20 @@ async function generate(
         pending = pending.slice(nl + 1);
         if (!emit(line)) {
           stop.abort();
-          return leaked ? failed(LEAKED) : { wrote };
+          if (leaked) return failed(LEAKED);
+          // Stopped for running on: the app keeps what was made and says it is only part of the paper.
+          return tooLong && wrote ? failed(TOO_LONG) : { wrote };
         }
       }
     }
     if (signal.aborted) return { wrote };
     if (timedOut) return failed(TIMED_OUT);
-    if (pending) emit(pending);
+    // A last line with no newline is kept only if it looks finished; a cut-off one would break the program.
+    const looksDone = /\)\s*$/.test(pending) || /^\s*\$\w+\s*=\s*\S/.test(pending);
+    if (pending.trim() && looksDone && !hitTokenCap && !emit(pending + "\n") && leaked) return failed(LEAKED);
     // A model that finishes with nothing is a failure too, so the next model gets a turn.
-    return wrote ? { wrote } : failed(EMPTY);
+    if (!wrote) return failed(EMPTY);
+    return hitTokenCap || tooLong ? failed(TOO_LONG) : { wrote };
   } catch (error) {
     if (signal.aborted) return { wrote };
     if (timedOut) return failed(TIMED_OUT);
@@ -334,6 +345,8 @@ async function generate(
 const TIMED_OUT = Symbol("timed out");
 const EMPTY = Symbol("empty answer");
 const LEAKED = Symbol("thinking out loud");
+/** Sent to the app as a plain line, so it keeps what was made and marks the paper as cut short. */
+const TOO_LONG = Symbol("too long");
 
 /** Gateway refusals worth showing as they are (limits, credits, free allowance); AGENTS.md says to show these unchanged. */
 const SHOWN_AS_IS =
@@ -371,6 +384,10 @@ function describe(model: ScanModel, error: unknown): string {
   if (error === EMPTY) {
     console.warn(`[scan] ${model}: finished with no output`);
     return `The scanner sent back nothing. ${tryAgain}`;
+  }
+  if (error === TOO_LONG) {
+    console.warn(`[scan] ${model}: stopped at the length limit`);
+    return "The paper was too long; this is part of it.";
   }
   if (error === LEAKED) {
     console.warn(`[scan] ${model}: started thinking out loud instead of answering`);

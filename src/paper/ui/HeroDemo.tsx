@@ -10,8 +10,8 @@ import { Stage } from "./Stage";
 
 const DEMO = SAMPLES.find((s) => s.id === "restaurant-bill") ?? SAMPLES[0];
 
-/** Phone crop of the bill, as fractions of its height: from the people slider down to the tip chips. */
-const BAND = { top: 0.27, height: 0.53 };
+/** Phone crop of the bill, as fractions of its height: from just above the people slider down to below the tip chips (on phones the pins grow, so the chips end near 0.82). */
+const BAND = { top: 0.25, height: 0.58 };
 /** Width / height of the bill photo (the sample is 1000 × 1300), so the box is the right size before it loads. */
 const GUESS_AR = 1000 / 1300;
 
@@ -39,8 +39,8 @@ export function HeroDemo() {
     >
       <p className="pt-demo-tag">
         <b>Live</b>
-        <span className="long"> A scanned bill. Slide the people, tap what you ate.</span>
-        <span className="short"> Try it</span>
+        <span className="long"> A scanned bill, written in OpenUI Lang. Slide the people, tap what you ate.</span>
+        <span className="short"> written in OpenUI Lang · try it</span>
       </p>
       <div className="pt-demo-stage">
         <div className="pt-demo-crop">

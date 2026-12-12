@@ -3,6 +3,9 @@
 // new paper, which scans itself.
 import {
   ArrowLeftIcon,
+  CameraIcon,
+  CheckIcon,
+  CopyIcon,
   ImagesIcon,
   MicrophoneIcon,
   PaperPlaneRightIcon,
@@ -21,13 +24,44 @@ import {
   STILL_BELOW,
   SteadyMeter,
 } from "../steady";
-import { createPaper } from "../store";
+import { createPaper, papers } from "../store";
 import { PaperTracker } from "../track";
 import { useSpeech } from "../useSpeech";
 import "./camera.css";
 import { LiveView, type LiveSession } from "./LiveView";
 
-type CamState = "starting" | "live" | "denied" | "insecure";
+// "tap": the camera is on but the browser won't start the video until the person taps (iOS Low Power Mode).
+type CamState = "starting" | "live" | "denied" | "insecure" | "tap";
+
+// If the camera hasn't answered by now, show the "blocked" screen (a late answer still turns it live).
+const CAMERA_WAIT_MS = 8000;
+// Browsers inside other apps (X, LinkedIn, Instagram, Facebook, Line) usually block the camera.
+const IN_APP = /FBAN|FBAV|Instagram|Twitter|LinkedInApp|Line\//;
+
+const stopStream = (s: MediaStream | null | undefined) => s?.getTracks().forEach((t) => t.stop());
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Older or embedded browsers: select a hidden field and use the old copy command.
+    const box = document.createElement("textarea");
+    box.value = text;
+    box.setAttribute("readonly", "");
+    box.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(box);
+    box.select();
+    box.setSelectionRange(0, text.length);
+    try {
+      return document.execCommand("copy");
+    } catch {
+      return false;
+    } finally {
+      box.remove();
+    }
+  }
+}
 
 export function Camera() {
   const router = useRouter();
@@ -60,6 +94,29 @@ export function Camera() {
   // No live camera at all (blocked, none, or not https): only picking a photo works.
   const dead = cam === "denied" || cam === "insecure";
   const paused = busy || listening || showTyping || live !== null;
+  const inApp = dead && IN_APP.test(navigator.userAgent);
+  const [copied, setCopied] = useState<"" | "yes" | "no">("");
+
+  // Camera lifecycle. `attempt` starts the camera again (the stream ended, e.g. after an app switch on iOS).
+  const [attempt, setAttempt] = useState(0);
+  const streamRef = useRef<MediaStream | null>(null);
+  const liveRef = useRef<LiveSession | null>(null);
+  const busyRef = useRef(false);
+  const stale = useRef(false); // the camera stopped while a scan or a live paper was open: restart after
+  const restartRef = useRef(() => {});
+  useEffect(() => {
+    liveRef.current = live;
+    busyRef.current = busy;
+    restartRef.current = () => {
+      if (live || busy) {
+        stale.current = true;
+        return;
+      }
+      stale.current = false;
+      setCam("starting");
+      setAttempt((a) => a + 1);
+    };
+  });
   useEffect(() => {
     if (cam !== "live" || !auto || paused) return;
     const meter = new SteadyMeter();
@@ -103,8 +160,15 @@ export function Camera() {
   useEffect(() => {
     let stream: MediaStream | null = null;
     let alive = true;
+    const onEnded = () => {
+      if (alive) restartRef.current();
+    };
+    const timer = setTimeout(() => {
+      if (alive) setCam("denied");
+    }, CAMERA_WAIT_MS);
     (async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
+        clearTimeout(timer);
         setCam(window.isSecureContext ? "denied" : "insecure");
         return;
       }
@@ -118,20 +182,84 @@ export function Camera() {
           },
           audio: false,
         });
-        if (!alive || !video.current)
-          return stream.getTracks().forEach((t) => t.stop());
+        if (!alive || !video.current) {
+          clearTimeout(timer);
+          stopStream(stream);
+          return;
+        }
+        streamRef.current = stream;
+        stream.getVideoTracks()[0]?.addEventListener("ended", onEnded);
         video.current.srcObject = stream;
-        await video.current.play();
-        setCam("live");
+        try {
+          await video.current.play();
+          clearTimeout(timer);
+          if (alive) setCam("live");
+        } catch {
+          // The stream works but the browser wants a tap before it plays: ask for one.
+          clearTimeout(timer);
+          if (alive) setCam("tap");
+        }
       } catch {
+        clearTimeout(timer);
         if (alive) setCam("denied");
       }
     })();
     return () => {
       alive = false;
-      stream?.getTracks().forEach((t) => t.stop());
+      clearTimeout(timer);
+      stream?.getVideoTracks()[0]?.removeEventListener("ended", onEnded);
+      stopStream(stream);
+      if (streamRef.current === stream) streamRef.current = null;
     };
+  }, [attempt]);
+
+  // Coming back to the page (after switching apps): restart a camera that was cut off, or resume a paused one.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || !streamRef.current) return;
+      const track = streamRef.current.getVideoTracks()[0];
+      const v = video.current;
+      if (!track || track.readyState !== "live") restartRef.current();
+      else if (v?.paused && !busyRef.current)
+        v.play().catch(() => {
+          if (!liveRef.current) restartRef.current();
+        });
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
+
+  // Leaving with a scan that never finished: don't leave an empty paper (and its photo) in storage.
+  useEffect(
+    () => () => {
+      if (liveRef.current) void dropIfEmpty(liveRef.current.id);
+    },
+    [],
+  );
+
+  async function tapToStart() {
+    try {
+      await video.current?.play();
+      setCam("live");
+    } catch {
+      stopStream(streamRef.current);
+      streamRef.current = null;
+      setCam("denied");
+    }
+  }
+
+  async function copyLink() {
+    setCopied((await copyText(window.location.href)) ? "yes" : "no");
+  }
+
+  async function dropIfEmpty(id: string) {
+    try {
+      const p = await papers.get(id);
+      if (p && !p.program) await papers.remove(id);
+    } catch {
+      // storage is not available: nothing to clean up
+    }
+  }
 
   async function open(frame: Frame, source: string, command?: string) {
     const id = await createPaper(frame, source, command ? { command } : {});
@@ -149,7 +277,13 @@ export function Camera() {
     let handedOver = false; // the live view or the still view now owns the video
     let leaving = false; // heading to the still view: keep the button busy until the page changes
     try {
-      const frame = frameFromVideo(v);
+      let frame: Frame;
+      try {
+        frame = frameFromVideo(v);
+      } catch {
+        setNote("Couldn't capture that picture. Try again.");
+        return;
+      }
       const tracker = new PaperTracker();
       let points = 0;
       try {
@@ -177,12 +311,23 @@ export function Camera() {
     } finally {
       if (!handedOver) void v.play().catch(() => {});
       if (!leaving) setBusy(false);
+      if (!handedOver && !leaving && stale.current) {
+        stale.current = false;
+        setCam("starting");
+        setAttempt((a) => a + 1);
+      }
     }
   }
 
   function closeLive() {
     needMove.current = true;
+    if (live) void dropIfEmpty(live.id);
     setLive(null);
+    if (stale.current) {
+      stale.current = false;
+      setCam("starting");
+      setAttempt((a) => a + 1);
+    }
   }
 
   useEffect(() => {
@@ -201,11 +346,19 @@ export function Camera() {
     if (!file) return;
     setBusy(true);
     setNote("");
+    let frame: Frame;
     try {
-      await open(await frameFromBlob(file), "upload");
+      frame = await frameFromBlob(file);
+    } catch {
+      setNote("Couldn't read that photo. Try a JPEG or PNG.");
+      setBusy(false);
+      return;
+    }
+    try {
+      await open(frame, "upload");
     } catch {
       setNote(
-        "Couldn't open that photo. The browser may be blocking storage (private mode?). Try another photo.",
+        "Couldn't save that photo. The browser may be blocking storage (private mode?). Try again.",
       );
       setBusy(false);
     }
@@ -246,7 +399,27 @@ export function Camera() {
                 ? "Browsers only allow the live camera on a secure (https) page. Pick a photo instead, or open the https address."
                 : "Camera access was blocked or there's no camera. Allow it in the browser settings, or pick a photo instead."}
             </p>
-            <label className="pt-btn is-ink pt-pickbig">
+            {inApp && (
+              <>
+                <p className="pt-inapp">
+                  For the live camera, open this page in Safari or Chrome.
+                </p>
+                <button className="pt-btn pt-copylink" onClick={() => void copyLink()}>
+                  {copied === "yes" ? (
+                    <CheckIcon weight="bold" />
+                  ) : (
+                    <CopyIcon weight="bold" />
+                  )}
+                  {copied === "yes" ? "Link copied" : "Copy link"}
+                </button>
+                {copied === "no" && (
+                  <p className="pt-inapp" role="status">
+                    Couldn&apos;t copy. Copy the address from the browser menu.
+                  </p>
+                )}
+              </>
+            )}
+            <label className="pt-btn is-primary pt-pickbig">
               <ImagesIcon weight="bold" />
               {busy ? "Opening the photo…" : "Pick a photo"}
               <input
@@ -261,6 +434,19 @@ export function Camera() {
             </Link>
           </div>
         )}
+        {cam === "tap" && (
+          <div className="pt-camfail" role="alert">
+            <b>Tap to start the camera</b>
+            <p>Your phone needs a tap before it can show the camera.</p>
+            <button
+              className="pt-btn is-primary pt-pickbig"
+              onClick={() => void tapToStart()}
+            >
+              <CameraIcon weight="bold" />
+              Start camera
+            </button>
+          </div>
+        )}
         {note && !live && (
           <p className="pt-note" role="alert">
             {note}
@@ -272,7 +458,7 @@ export function Camera() {
             <Link href="/" className="pt-sq" aria-label="Back to home">
               <ArrowLeftIcon weight="bold" />
             </Link>
-            {!dead && (
+            {!dead && cam !== "tap" && (
               <button
                 className={`pt-pill${auto ? " is-on" : ""}`}
                 role="switch"

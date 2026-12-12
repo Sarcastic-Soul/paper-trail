@@ -1,3 +1,4 @@
+import { normBox } from "../library";
 import { normalizeKind } from "../prompt";
 
 // Plain-words summary of a program for the sheet header: "Recipe · 9 numbers · 8 steps".
@@ -6,8 +7,31 @@ const KIND_LABEL: Record<string, string> = {
 };
 export const kindLabel = (kind: string) => KIND_LABEL[normalizeKind(kind)] ?? "Paper";
 
-const count = (program: string, names: string[]) =>
-  names.reduce((n, name) => n + (program.match(new RegExp(`\\b${name}\\(`, "g"))?.length ?? 0), 0);
+const STATEMENT = /^\s*\w+\s*=\s*(\w+)\(/;
+const NUMBER_LIST = /\[([^[\]]*)\]/g;
+
+/** The box of one statement: the last `[a, b, c, d]` list made only of numbers (Choice options are strings). */
+function boxOf(line: string): unknown[] | null {
+  let found: unknown[] | null = null;
+  for (const m of line.matchAll(NUMBER_LIST)) {
+    const items = m[1].split(",").map((t) => t.trim());
+    if (items.length >= 4 && items.every((t) => t !== "" && Number.isFinite(Number(t)))) found = items.map(Number);
+  }
+  return found;
+}
+
+/**
+ * How many pins of these components will actually draw: the name must be a known component and its box
+ * must parse (the page drops a pin with a bad box), so the stamp never promises more than is shown.
+ */
+const count = (program: string, names: string[]) => {
+  let n = 0;
+  for (const line of program.split("\n")) {
+    const name = line.match(STATEMENT)?.[1];
+    if (name && names.includes(name) && normBox(boxOf(line))) n++;
+  }
+  return n;
+};
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -16,9 +40,9 @@ export function summarize(program: string): string[] {
   const parts: [number, string][] = [
     [count(program, ["Ink"]), "number"],
     [count(program, ["Check"]), "step"],
-    [count(program, ["Toggle"]), "line"],
+    [count(program, ["Toggle"]), "item"],
     [count(program, ["Timer"]), "timer"],
-    [count(program, ["Slider", "Choice", "Stepper"]), "control"],
+    [count(program, ["Slider", "Choice", "Stepper"]), "setting"],
     [count(program, ["Note"]), "note"],
   ];
   return parts.filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, 2).map(([n, w]) => plural(n, w));

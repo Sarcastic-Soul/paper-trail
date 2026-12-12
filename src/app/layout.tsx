@@ -6,10 +6,16 @@ const display = Bricolage_Grotesque({ subsets: ["latin"], variable: "--font-disp
 const body = Figtree({ subsets: ["latin"], variable: "--font-body" });
 const mono = DM_Mono({ subsets: ["latin"], variable: "--font-mono", weight: ["400", "500"] });
 
+const TITLE = "Paper Trail: this paper is dead, point your phone at it";
+const DESCRIPTION =
+  "Point your phone at a recipe, a bill, a knitting pattern or a workout sheet. Paper Trail writes OpenUI controls onto the paper itself.";
+
 export const metadata: Metadata = {
-  title: "Paper Trail: this paper is dead, point your phone at it",
-  description:
-    "Point your phone at a recipe, a bill, a knitting pattern or a workout sheet. Paper Trail writes OpenUI controls onto the paper itself.",
+  metadataBase: new URL("https://paper-trail-openui.vercel.app"),
+  title: TITLE,
+  description: DESCRIPTION,
+  openGraph: { type: "website", title: TITLE, description: DESCRIPTION, siteName: "Paper Trail" },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
 export const viewport: Viewport = {

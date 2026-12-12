@@ -86,3 +86,13 @@ strong {
 [data-openui-devtools-root] {
   font-variation-settings: normal;
 }
+
+/* The paper page: dragging a slider down must not pull the page to refresh, and double-tap must not zoom. */
+html:has(.pt-app),
+html:has(.pt-app) body {
+  overscroll-behavior-y: none;
+}
+
+.pt-app {
+  touch-action: manipulation;
+}

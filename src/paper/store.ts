@@ -21,38 +21,104 @@ export type SavedPaper = {
   /** Which model wrote the program, and how long it took (shown in the code drawer). */
   model?: string;
   seconds?: number;
+  /** True when the scan was cut short but enough was made to keep (the sheet says so on reopen). */
+  partial?: boolean;
 };
 
 const DB = "paper-trail-v2";
 const STORE = "papers";
 
+/**
+ * Some browsers (private or locked-down ones) refuse IndexedDB, or refuse a write when it is full.
+ * Then papers are kept in memory instead, so the app still works until the tab is closed.
+ * `persistent` turns false the first time that happens, so the UI can tell the person later.
+ */
+export const storage = { persistent: true };
+const memory = new Map<string, SavedPaper>();
+
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
+    if (typeof indexedDB === "undefined") return reject(new Error("IndexedDB is not available"));
+    let req: IDBOpenDBRequest;
+    try {
+      req = indexedDB.open(DB, 1);
+    } catch (e) {
+      return reject(e);
+    }
     req.onupgradeneeded = () => {
       const s = req.result.createObjectStore(STORE, { keyPath: "id" });
       s.createIndex("updatedAt", "updatedAt");
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onerror = () => reject(req.error ?? new Error("IndexedDB failed to open"));
   });
 }
 
 async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await open();
   return new Promise<T>((resolve, reject) => {
-    const req = fn(db.transaction(STORE, mode).objectStore(STORE));
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    try {
+      const t = db.transaction(STORE, mode);
+      const req = fn(t.objectStore(STORE));
+      // A write counts as saved when the transaction completes, not when the request is queued.
+      if (mode === "readwrite") {
+        t.oncomplete = () => resolve(req.result);
+        t.onabort = () => reject(t.error ?? new Error("IndexedDB write aborted"));
+      } else {
+        req.onsuccess = () => resolve(req.result);
+      }
+      req.onerror = () => reject(req.error);
+    } catch (e) {
+      reject(e);
+    }
   }).finally(() => db.close());
 }
 
+const failed = (e: unknown) => {
+  storage.persistent = false;
+  console.warn("[store] IndexedDB failed; keeping papers in memory for this session", e);
+};
+
 export const papers = {
-  get: (id: string) => tx<SavedPaper | undefined>("readonly", (s) => s.get(id)),
-  put: (p: SavedPaper) => tx("readwrite", (s) => s.put(p)),
-  remove: (id: string) => tx("readwrite", (s) => s.delete(id)),
+  get: async (id: string): Promise<SavedPaper | undefined> => {
+    const kept = memory.get(id);
+    if (kept) return kept;
+    try {
+      return await tx<SavedPaper | undefined>("readonly", (s) => s.get(id));
+    } catch (e) {
+      failed(e);
+      return undefined;
+    }
+  },
+  put: async (p: SavedPaper): Promise<void> => {
+    try {
+      await tx("readwrite", (s) => s.put(p));
+      memory.delete(p.id);
+    } catch (e) {
+      failed(e);
+      memory.set(p.id, p);
+    }
+  },
+  remove: async (id: string): Promise<void> => {
+    memory.delete(id);
+    try {
+      await tx("readwrite", (s) => s.delete(id));
+    } catch (e) {
+      failed(e);
+    }
+  },
   /** Newest first. */
-  list: async () => (await tx<SavedPaper[]>("readonly", (s) => s.getAll())).sort((a, b) => b.updatedAt - a.updatedAt),
+  list: async (): Promise<SavedPaper[]> => {
+    let saved: SavedPaper[] = [];
+    try {
+      saved = await tx<SavedPaper[]>("readonly", (s) => s.getAll());
+    } catch (e) {
+      failed(e);
+    }
+    const all = new Map(saved.map((p) => [p.id, p]));
+    for (const [id, p] of memory) all.set(id, p);
+    return [...all.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+  },
 };
 
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);

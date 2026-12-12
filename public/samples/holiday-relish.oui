@@ -1,6 +1,7 @@
-root = Paper("recipe", "Holiday Relish", [srv, q1, q2, q3, q4, q5, q6, q7, m1, m2])
+root = Paper("recipe", "Holiday Relish", [srv, y1, q1, q2, q3, q4, q5, q6, q7, m1, m2])
 $servings = 1.5
-srv = Slider($servings, 0.5, 6, 0.5, [816, 486, 850, 630], @Frac($servings) + " quarts")
+srv = Slider($servings, 0.5, 6, 0.5, [878, 130, 906, 320], "Yield " + @Frac($servings) + " qt")
+y1 = Ink(@Frac($servings) + " quarts", [820, 500, 853, 634])
 q1 = Ink(@Frac(1 * $servings / 1.5), [213, 181, 240, 191])
 q2 = Ink(@Frac(2 * $servings / 1.5), [250, 179, 276, 193])
 q3 = Ink(@Frac(2 * $servings / 1.5), [287, 178, 312, 192])

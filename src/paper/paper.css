@@ -31,29 +31,32 @@
   background: var(--pk-hot); border: 1.6px solid var(--pk-ink); box-shadow: 1.8px 1.8px 0 var(--pk-ink);
   font-family: var(--pk-disp); font-weight: 800; letter-spacing: -.03em; line-height: 1; white-space: nowrap;
 }
-.pk-slider input { appearance: none; -webkit-appearance: none; position: absolute; top: calc(100% - 17px); left: 0; width: max(100%, 28cqw); height: 44px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
+.pk-slider input { appearance: none; -webkit-appearance: none; position: absolute; top: calc(100% - 17px); left: 0; width: max(100%, 21cqw); height: 44px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-y; }
 .pk-slider.pk-right input { left: auto; right: 0; }
 .pk-slider input::-webkit-slider-runnable-track { height: 8px; background: var(--pk-paper); border: 2px solid var(--pk-ink); border-radius: 8px; box-shadow: 1.5px 1.5px 0 var(--pk-ink); }
 .pk-slider input::-moz-range-track { height: 4px; background: var(--pk-paper); border: 2px solid var(--pk-ink); border-radius: 8px; }
-.pk-slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -9px; border-radius: 50%; background: var(--pk-hot); border: 2.5px solid var(--pk-ink); box-shadow: 1.5px 1.5px 0 var(--pk-ink); }
-.pk-slider input::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--pk-hot); border: 2.5px solid var(--pk-ink); }
+.pk-slider input::-webkit-slider-thumb { -webkit-appearance: none; width: 17px; height: 17px; margin-top: -5px; border-radius: 50%; background: var(--pk-hot); border: 2.5px solid var(--pk-ink); box-shadow: 1.5px 1.5px 0 var(--pk-ink); }
+.pk-slider input::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--pk-hot); border: 2.5px solid var(--pk-ink); }
 .pk-slider input:focus-visible { outline: 3px solid var(--pk-ink); outline-offset: -8px; }
 
 /* Choice: chips hanging under the printed line */
 .pk-choice { overflow: visible; z-index: 3; }
 .pk-choice > div { position: absolute; top: 100%; left: 0; white-space: nowrap; display: flex; gap: 8px; align-items: center; margin-top: 0.5cqh; }
 .pk-choice-label { white-space: nowrap; font-family: var(--pk-mono); font-size: 11px; background: var(--pk-ink); color: var(--pk-paper); padding: 2px 6px; }
-.pk-choice button { position: relative; min-width: 38px; min-height: 34px; padding: 0 9px; border: 2px solid var(--pk-ink); border-radius: 8px; background: var(--pk-paper); font-family: var(--pk-disp); font-weight: 800; font-size: 15px; box-shadow: 2px 2px 0 var(--pk-ink); }
+.pk-choice button { position: relative; min-width: 36px; min-height: 30px; padding: 0 9px; border: 2px solid var(--pk-ink); border-radius: 8px; background: var(--pk-paper); font-family: var(--pk-disp); font-weight: 800; font-size: 15px; box-shadow: 2px 2px 0 var(--pk-ink); }
 .pk-choice button[aria-checked="true"] { background: var(--pk-hot); }
 
-/* Toggle: the whole printed line is the button; "on" gets a halftone highlight */
-.pk-toggle button { position: absolute; inset: 0; border: 0; background: transparent; border-radius: 2px; }
-.pk-toggle.on button { background: radial-gradient(circle at 50% 50%, var(--pk-hot) 1.4px, transparent 2px) 0 0 / 5px 5px; mix-blend-mode: multiply; box-shadow: inset 4px 0 0 var(--pk-hot); }
+/* Toggle: the whole printed line is the button. Off: a small ring in the left margin and a very faint tint say "tap me".
+   On: a bar on the left and a light tint (no dots over the digits), and the ring fills in. */
+.pk-toggle button { position: absolute; inset: 0; border: 0; background: color-mix(in srgb, var(--pk-hot) 9%, transparent); mix-blend-mode: multiply; border-radius: 2px; }
+.pk-toggle button::before { content: ""; position: absolute; left: -15px; top: 50%; width: 9px; height: 9px; margin-top: -4.5px; box-sizing: border-box; border: 1.8px solid var(--pk-hot); border-radius: 50%; background: var(--pk-paper); }
+.pk-toggle.on button { background: color-mix(in srgb, var(--pk-hot) 24%, transparent); box-shadow: inset 4px 0 0 var(--pk-hot); }
+.pk-toggle.on button::before { background: var(--pk-hot); border-color: var(--pk-ink); }
 
-/* Stepper */
+/* Stepper: wider than tall, and no invisible extra tap area: menu rows are closer together than 44px */
 .pk-stepper { gap: 6px; overflow: visible; z-index: 3; }
 .pk-stepper span { background: var(--pk-hot); border: 1.6px solid var(--pk-ink); font-family: var(--pk-disp); font-weight: 800; padding: 0 0.3em; line-height: 1.05; }
-.pk-stepper button { position: relative; min-width: 30px; min-height: 30px; border: 2px solid var(--pk-ink); border-radius: 7px; background: var(--pk-paper); font-family: var(--pk-disp); font-weight: 800; box-shadow: 2px 2px 0 var(--pk-ink); line-height: 1; }
+.pk-stepper button { position: relative; min-width: 34px; min-height: 26px; border: 2px solid var(--pk-ink); border-radius: 7px; background: var(--pk-paper); font-family: var(--pk-disp); font-weight: 800; box-shadow: 2px 2px 0 var(--pk-ink); line-height: 1; }
 
 /* Check: a square tick box in the left margin; the tap area is bigger than the box */
 .pk-check button { position: relative; flex: none; width: max(2.4cqh, 20px); height: max(2.4cqh, 20px); margin-left: calc(-1 * max(2.4cqh, 20px) - 5px); border: 2px solid var(--pk-ink); border-radius: 3px; background: var(--pk-paper); box-shadow: 1.5px 1.5px 0 var(--pk-ink); }
@@ -67,21 +70,27 @@
 .pk-check.pk-onbox.done::after { content: none; }
 
 /* Timer: an ink pill over the printed duration */
-.pk-timer button { position: relative; background: var(--pk-ink); color: var(--pk-paper); border: 0; border-radius: 99px; padding: 0 0.3em; min-width: 100%; min-height: 0; /* covers the whole printed duration; the 44px tap area comes from ::after */ font-family: var(--pk-mono); font-weight: 500; white-space: nowrap; line-height: 1.3; font-variant-numeric: tabular-nums; box-shadow: 2px 2px 0 var(--pk-hot); }
+.pk-timer button { position: relative; background: var(--pk-ink); color: var(--pk-paper); border: 0; border-radius: 3px; padding: 0 0.3em; min-width: 100%; min-height: 0; /* covers the whole printed duration; the 44px tap area comes from ::after */ font-family: var(--pk-mono); font-weight: 500; white-space: nowrap; line-height: 1.3; font-variant-numeric: tabular-nums; box-shadow: 2px 2px 0 var(--pk-hot); }
 .pk-timer.running button { background: var(--pk-hot); color: var(--pk-ink); box-shadow: 2px 2px 0 var(--pk-ink); }
-.pk-timer.ringing button { background: var(--pk-hot); color: var(--pk-ink); animation: pk-ring 520ms ease-out infinite alternate; }
+.pk-timer.ringing button { background: var(--pk-hot); color: var(--pk-ink); font-weight: 800; animation: pk-ring 520ms ease-out 24 alternate; }
+.pk-timer.done button { background: var(--pk-paper); color: var(--pk-ink); border: 2px solid var(--pk-ink); font-weight: 800; }
+/* "Time's up" is wider than most printed durations: let the pill grow to the right instead of squeezing the words */
+.pk-timer.ringing button, .pk-timer.done button { width: max-content; }
 @keyframes pk-ring { to { transform: rotate(-4deg) scale(1.08); } }
 
-/* Tap targets: every button gets an invisible 44px hit area, whatever it looks like */
+/* Tap targets: Check, Timer and Choice buttons get an invisible 44px hit area, whatever they look like. */
 /* Not Toggle: it already covers its whole printed line, and bill lines sit closer than 44px, so a bigger area would take taps meant for the next line. */
-.pk-check button::after, .pk-timer button::after, .pk-stepper button::after, .pk-choice button::after {
+/* Not Stepper: menu rows are closer than 44px, so its buttons are simply big enough as they are. */
+/* Not a pin marked data-tight: library.tsx sets that when another button is within reach of the extra area. */
+.pk-check button::after, .pk-timer button::after, .pk-choice button::after {
   content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%);
 }
+.pk-pin[data-tight] button::after { content: none; }
 
 /* Note: a paper sticker in the empty spot the model picked for it, slightly rotated */
 .pk-note { overflow: visible; z-index: 4; }
 .pk-note { justify-content: center; }
-.pk-note span { position: relative; transform: rotate(-2deg); white-space: nowrap; background: var(--pk-paper); border: 2px solid var(--pk-ink); box-shadow: 3px 3px 0 var(--pk-ink); font-family: var(--pk-disp); font-weight: 800; font-size: 15px; letter-spacing: -.02em; padding: 3px 9px 4px; }
+.pk-note span { position: relative; transform: rotate(-2deg); white-space: nowrap; background: var(--pk-paper); border: 2px solid var(--pk-ink); box-shadow: 3px 3px 0 var(--pk-ink); font-family: var(--pk-disp); font-weight: 800; font-size: 14px; letter-spacing: -.02em; padding: 2px 8px 3px; }
 
 @media (prefers-reduced-motion: reduce) { .pk-pin, .pk-timer.ringing button { animation: none; } }
 

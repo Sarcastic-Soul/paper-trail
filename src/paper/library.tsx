@@ -31,14 +31,15 @@ const FRACTIONS: [number, string][] = [
   [1, ""],
 ];
 
-/** 2.75 -> "2¾", 0.5 -> "½", 3 -> "3": nearest quarter or third, like a printed recipe. */
+/** 2.75 -> "2¾", 0.5 -> "½", 3 -> "3": nearest quarter or third, like a printed recipe. A tiny amount shows "⅛", never "0"; below zero is 0. */
 export function frac(n: number): string {
   if (!Number.isFinite(n)) return "";
+  if (n <= 1e-9) return "0";
   const whole = Math.floor(n + 1e-9);
   const rest = n - whole;
   const [near, glyph] = FRACTIONS.reduce((a, b) => (Math.abs(b[0] - rest) < Math.abs(a[0] - rest) ? b : a));
   if (near === 1) return String(whole + 1);
-  if (!glyph) return String(whole);
+  if (!glyph) return whole ? String(whole) : "⅛";
   return whole ? `${whole}${glyph}` : glyph;
 }
 
@@ -86,36 +87,46 @@ function Pin({ b, kind, children, label }: { b: Box; kind: string; children?: Re
 
 let audioCtx: AudioContext | null = null;
 
-/** Call from a tap: phones only let a page make sound after the person touched it. */
+/** Call from a touch: phones only let a page make sound after the person touched it. */
 function unlockAudio() {
   try {
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) return;
     audioCtx ??= new AC();
-    if (audioCtx.state === "suspended") void audioCtx.resume();
+    if (audioCtx.state !== "running") void audioCtx.resume().catch(() => {});
   } catch {
     /* no audio */
   }
 }
 
+// A timer restored after a reload never saw a tap on its own button, so unlock sound on the first touch anywhere.
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", unlockAudio, { capture: true, once: true });
+}
+
 function beep() {
   try {
+    unlockAudio();
     const ctx = audioCtx;
     if (!ctx) return;
-    const t0 = ctx.currentTime + 0.02;
-    for (let i = 0; i < 3; i++) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const t = t0 + i * 0.28;
-      osc.type = "sine";
-      osc.frequency.value = 880;
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.35, t + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.22);
-    }
+    const play = () => {
+      const t0 = ctx.currentTime + 0.02;
+      for (let i = 0; i < 3; i++) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const t = t0 + i * 0.28;
+        osc.type = "sine";
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.0001, t);
+        gain.gain.exponentialRampToValueAtTime(0.35, t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+        osc.connect(gain).connect(ctx.destination);
+        osc.start(t);
+        osc.stop(t + 0.22);
+      }
+    };
+    if (ctx.state === "running") play();
+    else void ctx.resume().then(play, () => {});
   } catch {
     /* no audio */
   }
@@ -133,22 +144,28 @@ function alertUser() {
 // Keep the screen on while any timer runs (Screen Wake Lock; every failure is ignored).
 let awakeHolders = 0;
 let awakeLock: WakeLockSentinel | null = null;
+let awakePending: Promise<void> | null = null;
 let awakeWatching = false;
 
-async function requestAwake() {
-  try {
-    if (awakeLock || !navigator.wakeLock) return;
-    const lock = await navigator.wakeLock.request("screen");
-    if (awakeHolders === 0) void lock.release().catch(() => {});
-    else {
-      awakeLock = lock;
-      lock.addEventListener("release", () => {
-        if (awakeLock === lock) awakeLock = null;
-      });
+/** One request at a time: two timers starting together must not each get a lock. */
+function requestAwake() {
+  if (awakeLock || awakePending || typeof navigator === "undefined" || !navigator.wakeLock) return;
+  awakePending = (async () => {
+    try {
+      const lock = await navigator.wakeLock.request("screen");
+      if (awakeHolders === 0 || awakeLock) void lock.release().catch(() => {});
+      else {
+        awakeLock = lock;
+        lock.addEventListener("release", () => {
+          if (awakeLock === lock) awakeLock = null;
+        });
+      }
+    } catch {
+      /* not allowed or not supported */
+    } finally {
+      awakePending = null;
     }
-  } catch {
-    /* not allowed or not supported */
-  }
+  })();
 }
 
 function holdAwake(): () => void {
@@ -157,10 +174,10 @@ function holdAwake(): () => void {
     awakeWatching = true;
     // The browser drops the lock when the tab is hidden; take it again when it comes back.
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible" && awakeHolders > 0) void requestAwake();
+      if (document.visibilityState === "visible" && awakeHolders > 0) requestAwake();
     });
   }
-  void requestAwake();
+  requestAwake();
   return () => {
     awakeHolders--;
     if (awakeHolders === 0 && awakeLock) {
@@ -180,6 +197,14 @@ const Frac = defineFunction({
   params: z.object({ n: z.number() }),
   returns: z.string(),
   fn: ({ n }) => frac(n),
+});
+
+const Fixed = defineFunction({
+  name: "Fixed",
+  description: "A number with fixed decimals, for money: @Fixed(1640.1, 2) -> \"1640.10\". d defaults to 2.",
+  params: z.object({ n: z.number(), d: z.number().optional() }),
+  returns: z.string(),
+  fn: ({ n, d }) => (Number.isFinite(n) ? n.toFixed(Math.min(6, Math.max(0, Math.round(d ?? 2)))) : ""),
 });
 
 const Num = defineFunction({
@@ -228,6 +253,7 @@ function SliderView({ props }: { props: z.infer<typeof sliderProps> }) {
       <input
         type="range"
         aria-label={props.label ? text(props.label) : "value"}
+        aria-valuetext={props.label ? text(props.label) : undefined}
         min={props.min}
         max={props.max}
         step={props.step || 1}
@@ -296,12 +322,12 @@ function ToggleView({ props }: { props: z.infer<typeof toggleProps> }) {
 
 const Toggle = defineComponent({
   name: "Toggle",
-  description: "Makes a printed line tappable to select it (e.g. \"I had this\" on a bill item). value is a boolean $variable; box covers the whole line.",
+  description: "Makes a printed line tappable to select it (e.g. \"I had this\" on a bill item). value is a boolean $variable; box covers the whole line, as thin as that one line. label (optional) is the item's name, for screen readers.",
   props: toggleProps,
   component: ToggleView,
 });
 
-const stepperProps = z.object({ value: reactive(z.number()), min: z.number(), max: z.number(), box });
+const stepperProps = z.object({ value: reactive(z.number()), min: z.number(), max: z.number(), box, label: z.string().optional() });
 
 function StepperView({ props }: { props: z.infer<typeof stepperProps> }) {
   const field = useStateField("stepper", props.value);
@@ -311,11 +337,11 @@ function StepperView({ props }: { props: z.infer<typeof stepperProps> }) {
   const set = (n: number) => field.setValue(Math.min(props.max, Math.max(props.min, n)));
   return (
     <Pin b={b} kind="stepper">
-      <button aria-label="less" onClick={() => set(v - 1)}>
+      <button aria-label={props.label ? `Fewer ${text(props.label)}` : "less"} onClick={() => set(v - 1)}>
         −
       </button>
       <span style={{ fontSize: fit(b) }}>{v}</span>
-      <button aria-label="more" onClick={() => set(v + 1)}>
+      <button aria-label={props.label ? `More ${text(props.label)}` : "more"} onClick={() => set(v + 1)}>
         +
       </button>
     </Pin>
@@ -324,7 +350,7 @@ function StepperView({ props }: { props: z.infer<typeof stepperProps> }) {
 
 const Stepper = defineComponent({
   name: "Stepper",
-  description: "− / + buttons pinned on a printed quantity (price list lines) or in blank space at the end of a menu line. value is a number $variable; box covers the printed quantity.",
+  description: "− / + buttons pinned on a printed quantity (price list lines) or in blank space at the end of a menu line. value is a number $variable; box covers the printed quantity. label (optional) is the item's name, for screen readers.",
   props: stepperProps,
   component: StepperView,
 });
@@ -366,34 +392,35 @@ function TimerView({ props }: { props: z.infer<typeof timerProps> }) {
   const field = useStateField<number>(`$timer:${b?.map(Math.round).join(",")}`, 0);
   const end = Number(field.value) || 0;
   const [now, setNow] = useState(() => Date.now());
+  // True when it ran out while this paper was open (then it rings); a timer that was already over on reopening just shows "Done".
+  const [rang, setRang] = useState(false);
   const running = end > now;
-  const sawRunning = useRef(false);
 
   useEffect(() => {
     if (!running) return undefined;
-    const id = setInterval(() => setNow(Date.now()), 250);
+    const id = setInterval(() => {
+      const t = Date.now();
+      setNow(t);
+      if (t >= end) {
+        clearInterval(id);
+        setRang(true);
+        alertUser();
+      }
+    }, 250);
     return () => clearInterval(id);
-  }, [running]);
+  }, [running, end]);
 
   useEffect(() => (running ? holdAwake() : undefined), [running]);
 
-  // Alert once, when it reaches 0 while the paper is open (not when it was already over on reopening).
-  useEffect(() => {
-    if (running) sawRunning.current = true;
-    else if (sawRunning.current && end > 0) {
-      sawRunning.current = false;
-      alertUser();
-    }
-  }, [running, end]);
-
   if (!b) return null;
   const total = Math.max(1, Math.round(props.minutes * 60));
-  const secs = running ? Math.ceil((end - now) / 1000) : end > 0 ? 0 : total;
-  const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+  const over = end > 0 && !running;
+  const secs = running ? Math.ceil((end - now) / 1000) : total;
+  const clock = over ? (rang ? "Time's up" : "Done") : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
   const onTap = () => {
     if (end > 0) {
-      // Running or ringing: stop and reset.
-      sawRunning.current = false;
+      // Running or over: stop and reset.
+      setRang(false);
       field.setValue(0);
     } else {
       unlockAudio();
@@ -403,7 +430,7 @@ function TimerView({ props }: { props: z.infer<typeof timerProps> }) {
     }
   };
   return (
-    <Pin b={b} kind={end === 0 ? "timer" : running ? "timer running" : "timer ringing"}>
+    <Pin b={b} kind={end === 0 ? "timer" : running ? "timer running" : rang ? "timer ringing" : "timer done"}>
       <button style={{ fontSize: fit(b, 0.7) }} aria-label={`${props.label ?? "Timer"} ${clock}`} onClick={onTap}>
         {clock}
       </button>
@@ -499,6 +526,34 @@ export function separatePins(layer: HTMLElement) {
     if (dy) m.el.style.translate = `0 ${dy}px`;
     for (const r of m.rects) taken.push({ l: r.l, t: r.t + dy, r: r.r, b: r.b + dy });
   }
+  markTightPins(layer); // after the moves, so a moved chip is judged where it ended up
+}
+
+const TAP = 44; // finger-sized hit area, px
+
+/**
+ * Every Check, Timer and Choice button gets an invisible 44px tap area (paper.css, `::after`). When another
+ * button sits so close that this area would reach it, tapping that button's middle would hit this one instead,
+ * so this pin loses its extra area (`data-tight`) and is only as big as it looks.
+ */
+function markTightPins(layer: HTMLElement) {
+  const pins = [...layer.querySelectorAll<HTMLElement>(".pk-check, .pk-timer, .pk-choice")];
+  for (const p of pins) p.removeAttribute("data-tight");
+  const items = pins.flatMap((pin) =>
+    [...pin.querySelectorAll("button")].map((el) => ({ pin, r: el.getBoundingClientRect() })),
+  );
+  const steppers = [...layer.querySelectorAll<HTMLElement>(".pk-stepper button")].map((el) => el.getBoundingClientRect());
+  for (const a of items) {
+    const cx = (a.r.left + a.r.right) / 2;
+    const cy = (a.r.top + a.r.bottom) / 2;
+    const w = Math.max(a.r.width, TAP);
+    const h = Math.max(a.r.height, TAP);
+    const wide = { left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2 };
+    const reach = (o: DOMRect) =>
+      Math.min(wide.right, o.right) - Math.max(wide.left, o.left) > 0.5 && Math.min(wide.bottom, o.bottom) - Math.max(wide.top, o.top) > 0.5;
+    const near = items.some((o) => o.pin !== a.pin && reach(o.r)) || steppers.some(reach);
+    if (near) a.pin.setAttribute("data-tight", "");
+  }
 }
 
 /** Runs after every render, and when the layer is resized or its content changes. */
@@ -552,5 +607,5 @@ export const library = createLibrary({
   id: "paper-trail",
   root: "Paper",
   components: [Paper, Slider, Choice, Toggle, Stepper, Ink, Note, Check, Timer],
-  functions: [Frac, Num],
+  functions: [Frac, Fixed, Num],
 });
