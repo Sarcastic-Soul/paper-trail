@@ -12,6 +12,15 @@ import { useScan, type ScanModel } from "./useScan";
 
 /** Joins follow-up requests in SavedPaper.command. */
 export const THEN = " — then: ";
+/** The joined command stays under this many characters; the oldest requests are dropped first. */
+const MAX_COMMAND = 480;
+
+/** Add a request to the earlier ones, keeping only the most recent so the whole stays short. */
+export function joinCommands(previous: string | undefined, next: string): string {
+  const parts = [...(previous ? previous.split(THEN) : []), next.slice(0, MAX_COMMAND)];
+  while (parts.length > 1 && parts.join(THEN).length > MAX_COMMAND) parts.shift();
+  return parts.join(THEN);
+}
 
 function useElapsed(running: boolean) {
   const [t, setT] = useState(0);
@@ -32,7 +41,10 @@ export function usePaper(id: string) {
   const scan = useScan();
   const [paper, setPaper] = useState<SavedPaper | null | undefined>(undefined);
   const [run, setRun] = useState({ key: 0, initial: {} as Record<string, unknown> });
+  /** True when a live scan failed and the sample's saved result was shown instead. */
+  const [fellBack, setFellBack] = useState(false);
   const paperRef = useRef<SavedPaper | null>(null);
+  const triedSaved = useRef(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const scanning = scan.status === "scanning";
@@ -46,6 +58,8 @@ export function usePaper(id: string) {
 
   const runScan = useCallback(
     async (p: SavedPaper, model: ScanModel = "kimi-k3.1-pro") => {
+      triedSaved.current = false;
+      setFellBack(false);
       setRun((r) => ({ key: r.key + 1, initial: {} }));
       const t0 = performance.now();
       const program = await startScan(p.frame.url, { model, command: p.command });
@@ -65,6 +79,29 @@ export function usePaper(id: string) {
     [startScan, keep],
   );
 
+  /** Show the sample's saved result. `fallback` is true when a live scan had just failed. Returns false if it can't. */
+  const loadSaved = useCallback(
+    async (fallback = false) => {
+      const p = paperRef.current;
+      const sample = SAMPLES.find((s) => `sample:${s.id}` === p?.source);
+      if (!p || !sample) return false;
+      try {
+        // Saved programs were made from the same padded frame a live scan uses, so their boxes line up.
+        const [frame, program] = await Promise.all([frameFromUrl(sample.image), fetch(sample.program).then((r) => (r.ok ? r.text() : Promise.reject(new Error("missing"))))]);
+        const next: SavedPaper = { ...p, ...readHeader(program), frame, program, state: {}, model: "saved", seconds: undefined, updatedAt: Date.now() };
+        await papers.put(next);
+        keep(next);
+        setFellBack(fallback);
+        setRun((r) => ({ key: r.key + 1, initial: {} }));
+        replay(program);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [keep, replay],
+  );
+
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -76,6 +113,10 @@ export function usePaper(id: string) {
       if (p.program) {
         setRun((r) => ({ key: r.key + 1, initial: p.state }));
         replay(p.program);
+      } else if (p.source.startsWith("sample:")) {
+        // Samples open from their saved result: free, instant, and the same layout every time.
+        const ok = await loadSaved();
+        if (!ok && alive) void runScan(p);
       } else {
         void runScan(p);
       }
@@ -84,7 +125,7 @@ export function usePaper(id: string) {
       alive = false;
       cancel();
     };
-  }, [id, replay, cancel, runScan]);
+  }, [id, replay, cancel, runScan, loadSaved]);
 
   // Save control values (servings, ticked lines…) shortly after they change.
   const onState = useCallback((state: Record<string, unknown>) => {
@@ -106,33 +147,19 @@ export function usePaper(id: string) {
       const c = command.trim();
       if (!p || !c) return;
       // Follow-ups build on what was asked before ("…I had the paneer" + "we're 4 now").
-      const next = { ...p, command: p.command ? `${p.command}${THEN}${c}` : c };
+      const next = { ...p, command: joinCommands(p.command, c) };
       keep(next);
       void runScan(next);
     },
     [keep, runScan],
   );
 
-  const loadSaved = useCallback(async () => {
-    const p = paperRef.current;
-    const sample = SAMPLES.find((s) => `sample:${s.id}` === p?.source);
-    if (!p || !sample) return;
-    // Saved programs were made from the same padded frame a live scan uses, so their boxes line up.
-    const [frame, program] = await Promise.all([frameFromUrl(sample.image), fetch(sample.program).then((r) => r.text())]);
-    const next: SavedPaper = { ...p, ...readHeader(program), frame, program, state: {}, model: "saved", updatedAt: Date.now() };
-    await papers.put(next);
-    keep(next);
-    setRun((r) => ({ key: r.key + 1, initial: {} }));
-    replay(program);
-  }, [keep, replay]);
-
   // A sample whose live scan can't run (no network, no key, rate limit) falls back to its saved result,
   // so the demo never dead-ends.
-  const triedSaved = useRef(false);
   useEffect(() => {
     if (scan.status !== "error" || triedSaved.current || !paperRef.current?.source.startsWith("sample:")) return;
     triedSaved.current = true;
-    void loadSaved();
+    void loadSaved(true);
   }, [scan.status, loadSaved]);
 
   const reset = useCallback(() => {
@@ -148,7 +175,7 @@ export function usePaper(id: string) {
     router.push("/");
   }, [id, router]);
 
-  return { paper, scan, run, scanning, elapsed, onState, ask, loadSaved, reset, remove, runScan };
+  return { paper, scan, run, scanning, elapsed, fellBack, onState, ask, loadSaved, reset, remove, runScan };
 }
 
 export type PaperView = ReturnType<typeof usePaper>;

@@ -1,6 +1,6 @@
 "use client";
 // Home: the capture button, sample papers, and the papers saved on this phone.
-import { ArrowRightIcon, CameraIcon, ImagesIcon } from "@phosphor-icons/react";
+import { ArrowRightIcon, CameraIcon, CircleNotchIcon, ImagesIcon } from "@phosphor-icons/react";
 import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 
 import { frameFromBlob, frameFromUrl } from "../image";
 import { SAMPLES, type Sample } from "../samples";
-import { createPaper, papers, type SavedPaper } from "../store";
+import { createPaper, papers, readHeader, type SavedPaper } from "../store";
 import { HeroDemo } from "./HeroDemo";
 import { ago, kindLabel } from "./summary";
 
@@ -30,9 +30,17 @@ export function Home() {
   }, []);
 
   async function openSample(s: Sample) {
+    if (busy) return;
     setBusy(s.id);
     try {
-      const id = await createPaper(await frameFromUrl(s.image), `sample:${s.id}`, { title: s.title });
+      const frame = await frameFromUrl(s.image);
+      // Open from the saved result: no model call, and the layout is the same every time.
+      // If the saved file can't be read, the paper opens empty and the scan page scans it instead.
+      const program = await fetch(s.program)
+        .then((r) => (r.ok ? r.text() : ""))
+        .catch(() => "");
+      const saved = program ? { ...readHeader(program), program, model: "saved" } : {};
+      const id = await createPaper(frame, `sample:${s.id}`, { ...saved, title: s.title });
       router.push(`/p/${id}`);
     } catch {
       setBusy(null);
@@ -62,7 +70,6 @@ export function Home() {
 
   return (
     <main className="pt-app pt-home">
-      <HeroDemo />
       <header className="pt-top">
         <span className="pt-logo">
           <i />
@@ -76,6 +83,8 @@ export function Home() {
       <motion.p className="pt-sub" {...rise(1)}>
         Point your phone at it. The numbers, steps and lines on it turn into controls you can use.
       </motion.p>
+
+      <HeroDemo />
 
       <motion.div {...rise(2)}>
         <Link href="/scan" className="pt-capture">
@@ -92,24 +101,41 @@ export function Home() {
         <input type="file" accept="image/*" onChange={(e) => openFile(e.target.files?.[0])} />
       </label>
 
-      <div className="pt-sec">
+      <div className="pt-sec" id="samples">
         <h2>Try a sample</h2>
         <span>{SAMPLES.length} papers</span>
       </div>
       <div className="pt-picks">
-        <button className="pt-pic" onClick={() => openSample(lead)} aria-label={`Open sample: ${lead.title}, ${lead.kind}`}>
+        <button
+          className={`pt-pic${busy === lead.id ? " is-busy" : ""}`}
+          onClick={() => openSample(lead)}
+          disabled={busy !== null}
+          aria-busy={busy === lead.id}
+          aria-label={`Open sample: ${lead.title}, ${lead.kind}`}
+        >
           {/* eslint-disable-next-line @next/next/no-img-element -- small local sample */}
           <img src={lead.image} alt="" />
+          {busy === lead.id && (
+            <em className="pt-opening" aria-hidden>
+              <CircleNotchIcon weight="bold" /> Opening
+            </em>
+          )}
           <span>{busy === lead.id ? "opening…" : `${lead.kind} · real photo`}</span>
         </button>
         <div className="pt-tiles">
           {rest.map((s) => (
-            <button key={s.id} className="pt-tile" onClick={() => openSample(s)} disabled={busy !== null}>
+            <button
+              key={s.id}
+              className={`pt-tile${busy === s.id ? " is-busy" : ""}`}
+              onClick={() => openSample(s)}
+              disabled={busy !== null}
+              aria-busy={busy === s.id}
+            >
               <span>
                 <b>{s.title}</b>
-                <small>{busy === s.id ? "opening…" : `${s.kind} · ${s.detail}`}</small>
+                <small>{busy === s.id ? "Opening…" : `${s.kind} · ${s.detail}`}</small>
               </span>
-              <ArrowRightIcon weight="bold" />
+              {busy === s.id ? <CircleNotchIcon weight="bold" className="pt-spin" /> : <ArrowRightIcon weight="bold" />}
             </button>
           ))}
         </div>

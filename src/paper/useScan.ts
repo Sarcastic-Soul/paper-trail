@@ -4,15 +4,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const COMPONENT = /\b(Ink|Slider|Choice|Toggle|Stepper|Note|Check|Timer)\(/g;
 
-/** Kimi: first control in ~3 s, used for live scans. Gemini: ~8 s, the most exact boxes ("careful rescan"). */
+/** Kimi: first control in ~3 s, used for live scans. Gemini: ~8 s, the most exact boxes ("slower, exact scan"). */
 export type ScanModel = "kimi-k3.1-pro" | "gemini-4-hydrogen";
 
 export type ScanStatus = "idle" | "scanning" | "done" | "error" | "cancelled";
+
+export const NOTHING_FOUND = "Nothing on this paper to make live. Try a closer, flatter photo.";
+/** An error after this many components still counts as a usable scan (with a soft warning). */
+const PARTIAL_MIN = 3;
 
 export function useScan() {
   const [program, setProgram] = useState("");
   const [status, setStatus] = useState<ScanStatus>("idle");
   const [error, setError] = useState<string | null>(null);
+  /** True when the stream broke part way but enough of the paper was already made to keep. */
+  const [partial, setPartial] = useState(false);
   const [times, setTimes] = useState<{ first?: number; done?: number }>({});
   const abort = useRef<AbortController | null>(null);
 
@@ -30,6 +36,7 @@ export function useScan() {
     abort.current = ctrl;
     setProgram("");
     setError(null);
+    setPartial(false);
     setTimes({});
     setStatus("scanning");
     const t0 = performance.now();
@@ -65,8 +72,19 @@ export function useScan() {
     const clean = errorAt >= 0 ? text.slice(0, errorAt).trimEnd() : text;
     setProgram(clean);
     setTimes({ first, done: (performance.now() - t0) / 1000 });
-    if (errorAt >= 0 || !/\broot\s*=/.test(clean)) {
-      setError(errorAt >= 0 ? text.slice(errorAt + 9).trim() : "The model didn't find anything to make live on this paper.");
+    const found = (clean.match(COMPONENT) ?? []).length;
+    const hasRoot = /\broot\s*=/.test(clean);
+    if (errorAt >= 0) {
+      if (hasRoot && found >= PARTIAL_MIN) {
+        // The stream broke late: keep what was made and say so in one small line.
+        setPartial(true);
+      } else {
+        setError(text.slice(errorAt + 9).trim() || "The scan stopped part way.");
+        setStatus("error");
+        return null;
+      }
+    } else if (!hasRoot || found === 0) {
+      setError(NOTHING_FOUND);
       setStatus("error");
       return null;
     }
@@ -79,10 +97,11 @@ export function useScan() {
     abort.current?.abort();
     setProgram(saved);
     setError(null);
+    setPartial(false);
     setTimes({});
     setStatus("done");
   }, []);
 
   const components = (program.match(COMPONENT) ?? []).length;
-  return { program, status, error, times, components, scan, cancel, replay };
+  return { program, status, error, partial, times, components, scan, cancel, replay };
 }

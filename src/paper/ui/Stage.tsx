@@ -25,7 +25,7 @@ type Props = {
 export function Stage({ frame, program, streaming, scanning, runKey, initialState, onState, overlay = true, children, alt }: Props) {
   const r = frame.rect;
   return (
-    <div className={`pt-stage${overlay ? "" : " is-off"}`} style={{ aspectRatio: `${r.w * frame.aspect} / ${r.h}` }}>
+    <div className={`pt-stage${overlay ? "" : " is-off"}`} data-paper-stage style={{ aspectRatio: `${r.w * frame.aspect} / ${r.h}` }}>
       <div
         className="pt-frame"
         style={{

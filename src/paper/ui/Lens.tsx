@@ -50,12 +50,12 @@ export function Lens({ id }: { id: string }) {
             </Link>
             <Stamp view={view} />
             <button
-              className="pt-sq"
-              aria-label={overlay ? "Show the paper without controls" : "Show the controls"}
-              aria-pressed={!overlay}
+              className="pt-pill"
+              title={overlay ? "Show the plain paper, without controls" : "Show the controls again"}
               onClick={() => setOverlay(!overlay)}
             >
               {overlay ? <EyeSlashIcon weight="bold" /> : <EyeIcon weight="bold" />}
+              {overlay ? "Original" : "Controls"}
             </button>
           </div>
         </Stage>
